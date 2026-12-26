@@ -1,0 +1,11 @@
+{
+  "name": "Moja Hodowla",
+  "short_name": "Hodowla",
+  "description": "Lokalna ewidencja loch, kojców, kryć i miotów",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f4",
+  "theme_color": "#244b3b",
+  "icons": []
+}

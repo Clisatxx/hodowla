@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#244b3b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Moja Hodowla">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Moja Hodowla</title>
+<style>
+:root{--green:#244b3b;--green2:#e8f0eb;--bg:#f4f6f4;--card:#fff;--ink:#17231c;--muted:#66736b;--line:#dce4de;--red:#a43b36}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:var(--green);color:white;padding:calc(16px + env(safe-area-inset-top)) 18px 18px}
+header h1{margin:0;font-size:23px}header p{margin:5px 0 0;color:#dce9e1;font-size:13px}
+main{max-width:760px;margin:auto;padding:16px 14px 100px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:0 0 16px}
+nav button{border:1px solid var(--line);background:white;color:var(--ink);padding:11px 3px;border-radius:12px;font-size:12px}
+nav button.active{background:var(--green);color:white;border-color:var(--green)}
+h2{font-size:20px;margin:8px 0 14px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat,.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:14px}
+.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{font-size:25px;display:block;margin-top:4px}
+.card{margin:10px 0}.card h3{margin:0 0 6px;font-size:17px}.muted{color:var(--muted);font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,.btn{font:inherit;cursor:pointer}.primary{background:var(--green);color:white;border:0;border-radius:11px;padding:12px 15px;font-weight:600}
+.secondary{background:var(--green2);color:var(--green);border:0;border-radius:11px;padding:10px 12px}
+.danger{background:#f9e9e7;color:var(--red);border:0;border-radius:11px;padding:10px 12px}
+form{background:white;border:1px solid var(--line);padding:15px;border-radius:15px;margin:12px 0}
+label{display:block;font-size:13px;font-weight:600;margin:11px 0 5px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #cbd6ce;border-radius:10px;background:white;font:16px inherit;color:var(--ink)}
+textarea{min-height:70px;resize:vertical}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hidden{display:none!important}.pill{display:inline-block;background:var(--green2);color:var(--green);padding:4px 8px;border-radius:30px;font-size:12px;margin:3px 4px 3px 0}
+.empty{padding:24px;text-align:center;color:var(--muted);background:white;border:1px dashed var(--line);border-radius:14px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.search{margin-bottom:10px}.note{font-size:12px;color:var(--muted);line-height:1.45}
+footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));text-align:center;font-size:11px;color:var(--muted)}
+@media(min-width:600px){main{padding-top:24px}.grid{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>🐖 Moja Hodowla</h1><p>Elektroniczna książka hodowlana · działa lokalnie na tym urządzeniu</p></header>
+<main>
+<nav>
+<button class="active" data-tab="home">Start</button><button data-tab="sows">Lochy</button><button data-tab="pens">Kojce</button><button data-tab="events">Krycia i mioty</button>
+</nav>
+<section id="home">
+<h2>Panel gospodarstwa</h2>
+<div class="grid">
+<div class="stat"><small>Wszystkie lochy</small><strong id="countSows">0</strong></div>
+<div class="stat"><small>Kojce</small><strong id="countPens">0</strong></div>
+<div class="stat"><small>Aktywne krycia</small><strong id="countBreeds">0</strong></div>
+<div class="stat"><small>Zapisane mioty</small><strong id="countLitters">0</strong></div>
+</div>
+<h2 style="margin-top:22px">Nadchodzące terminy</h2><div id="upcoming"></div>
+<div class="card"><h3>Bezpieczeństwo danych</h3><p class="note">Wpisy są przechowywane w pamięci tej przeglądarki na tym iPhonie. Regularnie eksportuj kopię zapasową, szczególnie przed zmianą telefonu lub czyszczeniem danych Safari.</p><div class="toolbar"><button class="primary" onclick="exportData()">Eksportuj kopię danych</button><button class="secondary" onclick="document.getElementById('importFile').click()">Importuj kopię</button><input id="importFile" class="hidden" type="file" accept="application/json" onchange="importData(event)"></div></div>
+</section>
+<section id="sows" class="hidden">
+<h2>Lochy</h2><input class="search" id="sowSearch" placeholder="Szukaj po numerze lub kolczyku…" oninput="renderSows()">
+<button class="primary" onclick="showForm('sowForm')">+ Dodaj lochę</button>
+<form id="sowForm" class="hidden" onsubmit="saveSow(event)">
+<h3 id="sowFormTitle">Nowa locha</h3><input type="hidden" id="sowId">
+<label>Numer identyfikacyjny lochy *</label><input id="sowNumber" required placeholder="np. PL123456789">
+<div class="row"><div><label>Numer kolczyka</label><input id="sowTag"></div><div><label>Rasa</label><input id="sowBreed" placeholder="np. PBZ"></div></div>
+<div class="row"><div><label>Kojec</label><select id="sowPen"><option value="">Nie przypisano</option></select></div><div><label>Status</label><select id="sowStatus"><option>Aktywna</option><option>Odsadzona</option><option>Sprzedana</option><option>Wybrakowana</option></select></div></div>
+<label>Uwagi</label><textarea id="sowNotes"></textarea>
+<div class="actions"><button class="primary" type="submit">Zapisz lochę</button><button class="secondary" type="button" onclick="hideForm('sowForm')">Anuluj</button></div>
+</form><div id="sowList"></div>
+</section>
+<section id="pens" class="hidden">
+<h2>Kojce</h2><button class="primary" onclick="showForm('penForm')">+ Dodaj kojec</button>
+<form id="penForm" class="hidden" onsubmit="savePen(event)">
+<label>Numer / nazwa kojca *</label><input id="penName" required placeholder="np. K-01">
+<label>Rodzaj / przeznaczenie</label><input id="penType" placeholder="np. krycie, porodówka, odchowalnia">
+<label>Uwagi</label><textarea id="penNotes"></textarea>
+<div class="actions"><button class="primary">Zapisz kojec</button><button class="secondary" type="button" onclick="hideForm('penForm')">Anuluj</button></div>
+</form><div id="penList"></div>
+</section>
+<section id="events" class="hidden">
+<h2>Krycia i mioty</h2>
+<div class="toolbar"><button class="primary" onclick="showForm('breedForm')">+ Zapisz krycie</button><button class="secondary" onclick="showForm('litterForm')">+ Zapisz poród / miot</button></div>
+<form id="breedForm" class="hidden" onsubmit="saveBreed(event)">
+<h3>Nowe krycie</h3><label>Locha *</label><select id="breedSow" required></select>
+<div class="row"><div><label>Data krycia *</label><input type="date" id="breedDate" required></div><div><label>Numer knura</label><input id="boarNumber"></div></div>
+<label>Uwagi</label><textarea id="breedNotes"></textarea>
+<p class="note">Termin porodu zostanie obliczony orientacyjnie jako 114 dni od daty krycia.</p>
+<div class="actions"><button class="primary">Zapisz krycie</button><button type="button" class="secondary" onclick="hideForm('breedForm')">Anuluj</button></div>
+</form>
+<form id="litterForm" class="hidden" onsubmit="saveLitter(event)">
+<h3>Poród / miot</h3><label>Locha *</label><select id="litterSow" required></select>
+<div class="row"><div><label>Data porodu *</label><input type="date" id="litterDate" required></div><div><label>Numer miotu</label><input id="litterNumber" placeholder="np. 3"></div></div>
+<div class="row"><div><label>Żywo urodzone</label><input type="number" id="bornAlive" min="0" value="0"></div><div><label>Martwo urodzone</label><input type="number" id="bornDead" min="0" value="0"></div></div>
+<div class="row"><div><label>Odsadzone</label><input type="number" id="weaned" min="0" value="0"></div><div><label>Uwagi</label><input id="litterNotes"></div></div>
+<div class="actions"><button class="primary">Zapisz miot</button><button type="button" class="secondary" onclick="hideForm('litterForm')">Anuluj</button></div>
+</form>
+<h3>Historia kryć</h3><div id="breedList"></div><h3 style="margin-top:22px">Historia miotów</h3><div id="litterList"></div>
+</section>
+</main>
+<footer>Moja Hodowla · Dane pozostają w tej przeglądarce</footer>
+<script>
+const KEY='mojaHodowla_v1';
+let db=load();
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{sows:[],pens:[],breeds:[],litters:[]}}catch(e){return{sows:[],pens:[],breeds:[],litters:[]}}}
+function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function dateAdd(d,n){let x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)}
+function fmt(d){return d?new Date(d+'T12:00:00').toLocaleDateString('pl-PL'):'—'}
+function sowName(id){let s=db.sows.find(x=>x.id===id);return s?s.number:'Nieznana locha'}
+function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects()}
+function hideForm(id){document.getElementById(id).classList.add('hidden')}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['home','sows','pens','events'].forEach(t=>document.getElementById(t).classList.toggle('hidden',t!==b.dataset.tab));render()});
+function fillSowSelects(){['breedSow','litterSow'].forEach(id=>{let el=document.getElementById(id);el.innerHTML='<option value="">Wybierz lochę</option>'+db.sows.map(s=>`<option value="${s.id}">${esc(s.number)}</option>`).join('')})}
+function fillPenSelect(){let el=document.getElementById('sowPen');let v=el.value;el.innerHTML='<option value="">Nie przypisano</option>'+db.pens.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');el.value=v}
+function saveSow(e){e.preventDefault();let id=document.getElementById('sowId').value;let obj={id:id||uid(),number:sowNumber.value.trim(),tag:sowTag.value.trim(),breed:sowBreed.value.trim(),pen:sowPen.value,status:sowStatus.value,notes:sowNotes.value.trim()};if(db.sows.some(s=>s.number===obj.number&&s.id!==id)){alert('Locha o takim numerze już istnieje.');return}if(id)db.sows=db.sows.map(s=>s.id===id?obj:s);else db.sows.push(obj);e.target.reset();hideForm('sowForm');save()}
+function editSow(id){let s=db.sows.find(x=>x.id===id);if(!s)return;showForm('sowForm');sowId.value=s.id;sowNumber.value=s.number;sowTag.value=s.tag;sowBreed.value=s.breed;fillPenSelect();sowPen.value=s.pen;sowStatus.value=s.status;sowNotes.value=s.notes;sowFormTitle.textContent='Edytuj lochę'}
+function deleteSow(id){if(!confirm('Usunąć lochę? Powiązane wpisy kryć i miotów pozostaną w historii.'))return;db.sows=db.sows.filter(s=>s.id!==id);save()}
+function savePen(e){e.preventDefault();let name=penName.value.trim();if(db.pens.some(p=>p.name.toLowerCase()===name.toLowerCase())){alert('Taki kojec już istnieje.');return}db.pens.push({id:uid(),name,type:penType.value.trim(),notes:penNotes.value.trim()});e.target.reset();hideForm('penForm');save()}
+function deletePen(id){if(!confirm('Usunąć kojec?'))return;db.pens=db.pens.filter(p=>p.id!==id);db.sows.forEach(s=>{if(s.pen===id)s.pen='' });save()}
+function saveBreed(e){e.preventDefault();let d=breedDate.value;if(!breedSow.value)return;db.breeds.push({id:uid(),sow:breedSow.value,date:d,due:dateAdd(d,114),boar:boarNumber.value.trim(),notes:breedNotes.value.trim()});e.target.reset();hideForm('breedForm');save()}
+function saveLitter(e){e.preventDefault();db.litters.push({id:uid(),sow:litterSow.value,date:litterDate.value,number:litterNumber.value.trim(),alive:+bornAlive.value||0,dead:+bornDead.value||0,weaned:+weaned.value||0,notes:litterNotes.value.trim()});e.target.reset();hideForm('litterForm');save()}
+function deleteItem(type,id){if(!confirm('Usunąć ten wpis?'))return;db[type]=db[type].filter(x=>x.id!==id);save()}
+function renderSows(){let q=(document.getElementById('sowSearch').value||'').toLowerCase();let arr=db.sows.filter(s=>(s.number+' '+s.tag).toLowerCase().includes(q));sowList.innerHTML=arr.length?arr.map(s=>`<div class="card"><h3>${esc(s.number)}</h3><span class="pill">${esc(s.status)}</span><span class="pill">${esc(db.pens.find(p=>p.id===s.pen)?.name||'Bez kojca')}</span><p class="muted">Kolczyk: ${esc(s.tag||'—')} · Rasa: ${esc(s.breed||'—')}</p>${s.notes?`<p>${esc(s.notes)}</p>`:''}<div class="actions"><button class="secondary" onclick="editSow('${s.id}')">Edytuj</button><button class="danger" onclick="deleteSow('${s.id}')">Usuń</button></div></div>`).join(''):'<div class="empty">Nie ma jeszcze loch. Dodaj pierwszą lochę.</div>'}
+function renderPens(){penList.innerHTML=db.pens.length?db.pens.map(p=>{let assigned=db.sows.filter(s=>s.pen===p.id);return `<div class="card"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.type||'Bez określonego przeznaczenia')} · Lochy: ${assigned.length}</p>${assigned.map(s=>`<span class="pill">${esc(s.number)}</span>`).join('')}<div class="actions"><button class="danger" onclick="deletePen('${p.id}')">Usuń kojec</button></div></div>`}).join(''):'<div class="empty">Nie ma jeszcze kojców. Dodaj pierwszy kojec.</div>'}
+function renderEvents(){breedList.innerHTML=db.breeds.length?db.breeds.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(b=>`<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Krycie: ${fmt(b.date)} · Knur: ${esc(b.boar||'—')}</p><span class="pill">Przewidywany poród: ${fmt(b.due)}</span>${b.notes?`<p>${esc(b.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteItem('breeds','${b.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak zapisanych kryć.</div>';
+litterList.innerHTML=db.litters.length?db.litters.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(l=>`<div class="card"><h3>${esc(sowName(l.sow))} · miot ${esc(l.number||'—')}</h3><p class="muted">Data porodu: ${fmt(l.date)}</p><span class="pill">Żywe: ${l.alive}</span><span class="pill">Martwe: ${l.dead}</span><span class="pill">Odsadzone: ${l.weaned}</span>${l.notes?`<p>${esc(l.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteItem('litters','${l.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak zapisanych miotów.</div>'}
+function renderHome(){countSows.textContent=db.sows.length;countPens.textContent=db.pens.length;countBreeds.textContent=db.breeds.length;countLitters.textContent=db.litters.length;let today=new Date().toISOString().slice(0,10);let upcoming=db.breeds.filter(b=>b.due>=today).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8);document.getElementById('upcoming').innerHTML=upcoming.length?upcoming.map(b=>`<div class="card"><strong>${esc(sowName(b.sow))}</strong><p class="muted">Przewidywany poród: ${fmt(b.due)}</p></div>`).join(''):'<div class="empty">Brak zapisanych przyszłych terminów. Dodaj krycie, aby obliczyć termin porodu.</div>'}
+function render(){fillPenSelect();renderHome();renderSows();renderPens();renderEvents();fillSowSelects()}
+function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='moja-hodowla-kopia.json';a.click();URL.revokeObjectURL(a.href)}
+function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.sows||!x.pens||!x.breeds||!x.litters)throw Error();if(!confirm('Import zastąpi obecne dane. Kontynuować?'))return;db=x;save();alert('Dane zaimportowane.')}catch(err){alert('Nieprawidłowy plik kopii zapasowej.')}};r.readAsText(f);e.target.value=''}
+render();
+</script>
+<script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));</script>
+</body></html>
