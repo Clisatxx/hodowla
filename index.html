@@ -75,7 +75,9 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <div class="actions">
 <button class="primary" type="button" onclick="cloudLogin()">Zaloguj</button>
 <button class="secondary" type="button" onclick="cloudSignUp()">Utwórz konto</button>
+<button class="secondary" id="cloudResendButton" type="button" onclick="cloudResendConfirmation()">Wyślij ponownie e-mail potwierdzający</button>
 </div>
+<p class="note">Użyj tego przycisku, gdy poprzedni link potwierdzający wygasł. Wpisz ten sam adres e-mail co przy zakładaniu konta.</p>
 </div>
 <div id="cloudSignedIn" class="hidden">
 <p class="note">Zalogowano jako: <strong id="cloudUserEmail"></strong></p>
@@ -613,6 +615,7 @@ async function stopQRImport(){
 
 // Supabase cloud sync. Local storage remains the immediate local copy.
 const CLOUD_CONFIG_KEY='mojaHodowla_cloud_config_v1';
+const CLOUD_EMAIL_REDIRECT='https://clisatxx.github.io/hodowla/';
 let cloudClient=null, cloudUser=null, cloudVersion=0, cloudLastSynced=null;
 let cloudConflict=false, cloudPushTimer=null, cloudPushBusy=false, cloudSdkLoading=null, cloudCanAutoSync=false;
 function cloudConfig(){try{return JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY)||'null')}catch(e){return null}}
@@ -742,10 +745,35 @@ async function cloudSignUp(){
   const password=document.getElementById('cloudPassword').value;
   if(!email||password.length<8){alert('Wpisz e-mail i hasło składające się z co najmniej 8 znaków.');return}
   cloudStatus('Tworzenie konta…');
-  const {data,error}=await cloudClient.auth.signUp({email,password});
+  const {data,error}=await cloudClient.auth.signUp({email,password,options:{emailRedirectTo:CLOUD_EMAIL_REDIRECT}});
   if(error){cloudStatus('Nie udało się utworzyć konta');cloudHint(error.message);return}
   if(data.session&&data.user){await cloudConnectUser(data.user)}
-  else{cloudStatus('Sprawdź pocztę e-mail');cloudHint('Konto utworzone. Otwórz wiadomość od Supabase, potwierdź adres e-mail, a potem wróć tutaj i zaloguj się.');}
+  else{cloudStatus('Sprawdź pocztę e-mail');cloudHint('Konto utworzone. Otwórz wiadomość od Supabase i kliknij najnowszy link potwierdzający. Link przekieruje do aplikacji Moja Hodowla.');}
+}
+async function cloudResendConfirmation(){
+  if(!cloudClient){alert('Najpierw zapisz ustawienia Supabase.');return}
+  const email=document.getElementById('cloudEmail').value.trim();
+  if(!email){alert('Wpisz ten sam adres e-mail, którego użyłeś przy zakładaniu konta.');document.getElementById('cloudEmail').focus();return}
+  const button=document.getElementById('cloudResendButton');
+  if(button){button.disabled=true;button.textContent='Wysyłanie…'}
+  cloudStatus('Wysyłanie potwierdzenia…');
+  cloudHint('Proszę czekać, wysyłam nowy link potwierdzający.');
+  try{
+    const {error}=await cloudClient.auth.resend({
+      type:'signup',
+      email,
+      options:{emailRedirectTo:CLOUD_EMAIL_REDIRECT}
+    });
+    if(error)throw error;
+    cloudStatus('Wysłano nowy e-mail');
+    cloudHint('Wysłaliśmy nowy link na podany adres. Otwórz najnowszą wiadomość od Supabase i kliknij link. Sprawdź też folder Spam. Dla bezpieczeństwa odczekaj co najmniej 60 sekund przed kolejną próbą.');
+  }catch(err){
+    cloudStatus('Nie udało się wysłać e-maila');
+    const msg=err&&err.message?err.message:'Nieznany błąd.';
+    cloudHint(msg+' Jeśli prosiłeś o wiadomość przed chwilą, odczekaj co najmniej 60 sekund i spróbuj ponownie.');
+  }finally{
+    if(button){button.disabled=false;button.textContent='Wyślij ponownie e-mail potwierdzający'}
+  }
 }
 async function cloudSignOut(){
   if(!cloudClient)return;
