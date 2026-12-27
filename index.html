@@ -16,7 +16,7 @@
 header{background:var(--green);color:white;padding:calc(16px + env(safe-area-inset-top)) 18px 18px}
 header h1{margin:0;font-size:23px}header p{margin:5px 0 0;color:#dce9e1;font-size:13px}
 main{max-width:760px;margin:auto;padding:16px 14px 100px}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:0 0 16px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:0 0 16px}
 nav button{border:1px solid var(--line);background:white;color:var(--ink);padding:11px 3px;border-radius:12px;font-size:12px}
 nav button.active{background:var(--green);color:white;border-color:var(--green)}
 h2{font-size:20px;margin:8px 0 14px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -43,7 +43,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <header><h1>🐖 Moja Hodowla</h1><p>Elektroniczna książka hodowlana · działa lokalnie na tym urządzeniu</p></header>
 <main>
 <nav>
-<button class="active" data-tab="home">Start</button><button data-tab="sows">Lochy</button><button data-tab="pens">Kojce</button><button data-tab="events">Krycia i mioty</button>
+<button class="active" data-tab="home">Start</button><button data-tab="sows">Lochy</button><button data-tab="pens">Kojce</button><button data-tab="events">Krycia i mioty</button><button data-tab="fattening">Tucz</button>
 </nav>
 <section id="home">
 <h2>Panel gospodarstwa</h2>
@@ -53,7 +53,8 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <div class="stat"><small>Aktywne krycia</small><strong id="countBreeds">0</strong></div>
 <div class="stat"><small>Zapisane mioty</small><strong id="countLitters">0</strong></div>
 </div>
-<h2 style="margin-top:22px">Nadchodzące terminy</h2><div id="upcoming"></div>
+<h2 style="margin-top:22px">Przypomnienia o powtórkach po kryciu</h2><p class="note">Kontrola przypada 21 dni po zapisanym kryciu. Przypomnienia są widoczne po otwarciu aplikacji.</p><div id="repeatReminders"></div>
+<h2 style="margin-top:22px">Nadchodzące terminy porodów</h2><div id="upcoming"></div>
 <div class="card"><h3>Bezpieczeństwo danych</h3><p class="note">Wpisy są przechowywane w pamięci tej przeglądarki na tym iPhonie. Regularnie eksportuj kopię zapasową, szczególnie przed zmianą telefonu lub czyszczeniem danych Safari.</p><div class="toolbar">
 <button class="primary" onclick="exportData()">Eksportuj kopię danych</button>
 <button class="secondary" onclick="document.getElementById('importFile').click()">Importuj plik</button>
@@ -104,21 +105,45 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 </form>
 <h3>Historia kryć</h3><div id="breedList"></div><h3 style="margin-top:22px">Historia miotów</h3><div id="litterList"></div>
 </section>
+<section id="fattening" class="hidden">
+<h2>Tucz</h2>
+<button class="primary" onclick="showForm('fatteningForm')">+ Dodaj wpis tuczu</button>
+<form id="fatteningForm" class="hidden" onsubmit="saveFattening(event)">
+<h3>Nowy wpis tuczu</h3>
+<div class="row"><div><label>Data *</label><input type="date" id="fatteningDate" required></div><div><label>Ilość sztuk *</label><input type="number" id="fatteningCount" min="1" step="1" required placeholder="np. 25"></div></div>
+<label>Nazwa kojca *</label><input id="fatteningPenName" list="fatteningPenOptions" required placeholder="np. Tucznik 1">
+<datalist id="fatteningPenOptions"></datalist>
+<label>Uwagi</label><textarea id="fatteningNotes"></textarea>
+<div class="actions"><button class="primary" type="submit">Zapisz wpis tuczu</button><button class="secondary" type="button" onclick="hideForm('fatteningForm')">Anuluj</button></div>
+</form>
+<h3 style="margin-top:22px">Historia tuczu</h3><div id="fatteningList"></div>
+</section>
 </main>
 <footer>Moja Hodowla · Dane pozostają w tej przeglądarce</footer>
 <script>
 const KEY='mojaHodowla_v1';
 let db=load();
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{sows:[],pens:[],breeds:[],litters:[]}}catch(e){return{sows:[],pens:[],breeds:[],litters:[]}}}
+function normalizeDb(data){
+  const source=data&&typeof data==='object'?data:{};
+  return {...source,
+    sows:Array.isArray(source.sows)?source.sows:[],
+    pens:Array.isArray(source.pens)?source.pens:[],
+    breeds:Array.isArray(source.breeds)?source.breeds:[],
+    litters:Array.isArray(source.litters)?source.litters:[],
+    fattenings:Array.isArray(source.fattenings)?source.fattenings:[]
+  };
+}
+function load(){try{return normalizeDb(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalizeDb(null)}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function dateAdd(d,n){let x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)}
 function fmt(d){return d?new Date(d+'T12:00:00').toLocaleDateString('pl-PL'):'—'}
+function todayStr(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function sowName(id){let s=db.sows.find(x=>x.id===id);return s?s.number:'Nieznana locha'}
-function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects()}
+function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects();if(id==='fatteningForm'){if(!fatteningDate.value)fatteningDate.value=todayStr();fillFatteningPenOptions()}}
 function hideForm(id){document.getElementById(id).classList.add('hidden')}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['home','sows','pens','events'].forEach(t=>document.getElementById(t).classList.toggle('hidden',t!==b.dataset.tab));render()});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['home','sows','pens','events','fattening'].forEach(t=>document.getElementById(t).classList.toggle('hidden',t!==b.dataset.tab));render()});
 function fillSowSelects(){['breedSow','litterSow'].forEach(id=>{let el=document.getElementById(id);el.innerHTML='<option value="">Wybierz lochę</option>'+db.sows.map(s=>`<option value="${s.id}">${esc(s.number)}</option>`).join('')})}
 function fillPenSelect(){let el=document.getElementById('sowPen');let v=el.value;el.innerHTML='<option value="">Nie przypisano</option>'+db.pens.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');el.value=v}
 function saveSow(e){e.preventDefault();let id=document.getElementById('sowId').value;let obj={id:id||uid(),number:sowNumber.value.trim(),tag:sowTag.value.trim(),breed:sowBreed.value.trim(),pen:sowPen.value,status:sowStatus.value,notes:sowNotes.value.trim()};if(db.sows.some(s=>s.number===obj.number&&s.id!==id)){alert('Locha o takim numerze już istnieje.');return}if(id)db.sows=db.sows.map(s=>s.id===id?obj:s);else db.sows.push(obj);e.target.reset();hideForm('sowForm');save()}
@@ -126,20 +151,36 @@ function editSow(id){let s=db.sows.find(x=>x.id===id);if(!s)return;showForm('sow
 function deleteSow(id){if(!confirm('Usunąć lochę? Powiązane wpisy kryć i miotów pozostaną w historii.'))return;db.sows=db.sows.filter(s=>s.id!==id);save()}
 function savePen(e){e.preventDefault();let name=penName.value.trim();if(db.pens.some(p=>p.name.toLowerCase()===name.toLowerCase())){alert('Taki kojec już istnieje.');return}db.pens.push({id:uid(),name,type:penType.value.trim(),notes:penNotes.value.trim()});e.target.reset();hideForm('penForm');save()}
 function deletePen(id){if(!confirm('Usunąć kojec?'))return;db.pens=db.pens.filter(p=>p.id!==id);db.sows.forEach(s=>{if(s.pen===id)s.pen='' });save()}
-function saveBreed(e){e.preventDefault();let d=breedDate.value;if(!breedSow.value)return;db.breeds.push({id:uid(),sow:breedSow.value,date:d,due:dateAdd(d,114),boar:boarNumber.value.trim(),notes:breedNotes.value.trim()});e.target.reset();hideForm('breedForm');save()}
+function saveBreed(e){e.preventDefault();let d=breedDate.value;if(!breedSow.value)return;db.breeds.push({id:uid(),sow:breedSow.value,date:d,due:dateAdd(d,114),repeatDate:dateAdd(d,21),repeatChecked:false,boar:boarNumber.value.trim(),notes:breedNotes.value.trim()});e.target.reset();hideForm('breedForm');save()}
+function markRepeatChecked(id){let breed=db.breeds.find(b=>b.id===id);if(!breed)return;breed.repeatChecked=true;breed.repeatCheckedAt=todayStr();save()}
+function getRepeatDate(b){return b.repeatDate||dateAdd(b.date,21)}
 function saveLitter(e){e.preventDefault();db.litters.push({id:uid(),sow:litterSow.value,date:litterDate.value,number:litterNumber.value.trim(),alive:+bornAlive.value||0,dead:+bornDead.value||0,weaned:+weaned.value||0,notes:litterNotes.value.trim()});e.target.reset();hideForm('litterForm');save()}
+function fillFatteningPenOptions(){let el=document.getElementById('fatteningPenOptions');el.innerHTML=db.pens.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}
+function saveFattening(e){e.preventDefault();let count=Number(fatteningCount.value);let pen=fatteningPenName.value.trim();if(!Number.isInteger(count)||count<1||!pen){alert('Wpisz prawidłową ilość sztuk i nazwę kojca.');return}db.fattenings.push({id:uid(),date:fatteningDate.value,count,pen,notes:fatteningNotes.value.trim()});e.target.reset();hideForm('fatteningForm');save()}
+function deleteFattening(id){if(!confirm('Usunąć ten wpis tuczu?'))return;db.fattenings=db.fattenings.filter(x=>x.id!==id);save()}
+
 function deleteItem(type,id){if(!confirm('Usunąć ten wpis?'))return;db[type]=db[type].filter(x=>x.id!==id);save()}
 function renderSows(){let q=(document.getElementById('sowSearch').value||'').toLowerCase();let arr=db.sows.filter(s=>(s.number+' '+s.tag).toLowerCase().includes(q));sowList.innerHTML=arr.length?arr.map(s=>`<div class="card"><h3>${esc(s.number)}</h3><span class="pill">${esc(s.status)}</span><span class="pill">${esc(db.pens.find(p=>p.id===s.pen)?.name||'Bez kojca')}</span><p class="muted">Kolczyk: ${esc(s.tag||'—')} · Rasa: ${esc(s.breed||'—')}</p>${s.notes?`<p>${esc(s.notes)}</p>`:''}<div class="actions"><button class="secondary" onclick="editSow('${s.id}')">Edytuj</button><button class="danger" onclick="deleteSow('${s.id}')">Usuń</button></div></div>`).join(''):'<div class="empty">Nie ma jeszcze loch. Dodaj pierwszą lochę.</div>'}
 function renderPens(){penList.innerHTML=db.pens.length?db.pens.map(p=>{let assigned=db.sows.filter(s=>s.pen===p.id);return `<div class="card"><h3>${esc(p.name)}</h3><p class="muted">${esc(p.type||'Bez określonego przeznaczenia')} · Lochy: ${assigned.length}</p>${assigned.map(s=>`<span class="pill">${esc(s.number)}</span>`).join('')}<div class="actions"><button class="danger" onclick="deletePen('${p.id}')">Usuń kojec</button></div></div>`}).join(''):'<div class="empty">Nie ma jeszcze kojców. Dodaj pierwszy kojec.</div>'}
-function renderEvents(){breedList.innerHTML=db.breeds.length?db.breeds.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(b=>`<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Krycie: ${fmt(b.date)} · Knur: ${esc(b.boar||'—')}</p><span class="pill">Przewidywany poród: ${fmt(b.due)}</span>${b.notes?`<p>${esc(b.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteItem('breeds','${b.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak zapisanych kryć.</div>';
+function renderEvents(){breedList.innerHTML=db.breeds.length?db.breeds.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(b=>`<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Krycie: ${fmt(b.date)} · Knur: ${esc(b.boar||'—')}</p><span class="pill">Przewidywany poród: ${fmt(b.due)}</span><span class="pill">Kontrola powtórki: ${fmt(getRepeatDate(b))}</span>${b.repeatChecked?'<p class="note">Kontrola oznaczona jako sprawdzona.</p>':''}${b.notes?`<p>${esc(b.notes)}</p>`:''}<div class="actions">${!b.repeatChecked?`<button class="secondary" onclick="markRepeatChecked('${b.id}')">Oznacz kontrolę jako sprawdzoną</button>`:''}<button class="danger" onclick="deleteItem('breeds','${b.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak zapisanych kryć.</div>';
 litterList.innerHTML=db.litters.length?db.litters.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(l=>`<div class="card"><h3>${esc(sowName(l.sow))} · miot ${esc(l.number||'—')}</h3><p class="muted">Data porodu: ${fmt(l.date)}</p><span class="pill">Żywe: ${l.alive}</span><span class="pill">Martwe: ${l.dead}</span><span class="pill">Odsadzone: ${l.weaned}</span>${l.notes?`<p>${esc(l.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteItem('litters','${l.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak zapisanych miotów.</div>'}
-function renderHome(){countSows.textContent=db.sows.length;countPens.textContent=db.pens.length;countBreeds.textContent=db.breeds.length;countLitters.textContent=db.litters.length;let today=new Date().toISOString().slice(0,10);let upcoming=db.breeds.filter(b=>b.due>=today).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8);document.getElementById('upcoming').innerHTML=upcoming.length?upcoming.map(b=>`<div class="card"><strong>${esc(sowName(b.sow))}</strong><p class="muted">Przewidywany poród: ${fmt(b.due)}</p></div>`).join(''):'<div class="empty">Brak zapisanych przyszłych terminów. Dodaj krycie, aby obliczyć termin porodu.</div>'}
-function render(){fillPenSelect();renderHome();renderSows();renderPens();renderEvents();fillSowSelects()}
+function renderHome(){
+  countSows.textContent=db.sows.length;countPens.textContent=db.pens.length;countBreeds.textContent=db.breeds.length;countLitters.textContent=db.litters.length;
+  let today=todayStr();
+  let reminders=db.breeds.filter(b=>!b.repeatChecked).sort((a,b)=>getRepeatDate(a).localeCompare(getRepeatDate(b)));
+  document.getElementById('repeatReminders').innerHTML=reminders.length?reminders.map(b=>{let due=getRepeatDate(b),overdue=due<today;return `<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Krycie: ${fmt(b.date)}</p><span class="pill">${overdue?'Po terminie':'Termin kontroli'}: ${fmt(due)}</span><div class="actions"><button class="secondary" onclick="markRepeatChecked('${b.id}')">Oznacz jako sprawdzone</button></div></div>`}).join(''):'<div class="empty">Brak oczekujących przypomnień o powtórkach.</div>';
+  let upcoming=db.breeds.filter(b=>b.due>=today).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8);
+  document.getElementById('upcoming').innerHTML=upcoming.length?upcoming.map(b=>`<div class="card"><strong>${esc(sowName(b.sow))}</strong><p class="muted">Przewidywany poród: ${fmt(b.due)}</p></div>`).join(''):'<div class="empty">Brak zapisanych przyszłych terminów. Dodaj krycie, aby obliczyć termin porodu.</div>';
+}
+function renderFattening(){
+  fatteningList.innerHTML=db.fattenings.length?db.fattenings.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="card"><h3>${esc(x.pen)}</h3><p class="muted">Data: ${fmt(x.date)}</p><span class="pill">Ilość sztuk: ${Number(x.count)||0}</span>${x.notes?`<p>${esc(x.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteFattening('${x.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak wpisów tuczu. Dodaj pierwszy wpis, aby zapisać liczbę sztuk i kojec.</div>';
+}
+function render(){fillPenSelect();fillFatteningPenOptions();renderHome();renderSows();renderPens();renderEvents();renderFattening();fillSowSelects()}
 function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='moja-hodowla-kopia.json';a.click();URL.revokeObjectURL(a.href)}
-function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.sows||!x.pens||!x.breeds||!x.litters)throw Error();if(!confirm('Import zastąpi obecne dane. Kontynuować?'))return;db=x;save();alert('Dane zaimportowane.')}catch(err){alert('Nieprawidłowy plik kopii zapasowej.')}};r.readAsText(f);e.target.value=''}
+function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!validBackup(x))throw Error();if(!confirm('Import zastąpi obecne dane. Kontynuować?'))return;db=normalizeDb(x);save();alert('Dane zaimportowane.')}catch(err){alert('Nieprawidłowy plik kopii zapasowej.')}};r.readAsText(f);e.target.value=''}
 let qrScanner=null;
-function validBackup(x){return x&&Array.isArray(x.sows)&&Array.isArray(x.pens)&&Array.isArray(x.breeds)&&Array.isArray(x.litters)}
-function applyImportedData(x){if(!validBackup(x)){alert('Kod QR nie zawiera prawidłowej kopii danych.');return false}if(!confirm('Import zastąpi obecne dane na tym urządzeniu. Kontynuować?'))return false;db=x;save();alert('Dane zaimportowane pomyślnie.');return true}
+function validBackup(x){return x&&Array.isArray(x.sows)&&Array.isArray(x.pens)&&Array.isArray(x.breeds)&&Array.isArray(x.litters)&&(!('fattenings' in x)||Array.isArray(x.fattenings))}
+function applyImportedData(x){if(!validBackup(x)){alert('Kod QR nie zawiera prawidłowej kopii danych.');return false}if(!confirm('Import zastąpi obecne dane na tym urządzeniu. Kontynuować?'))return false;db=normalizeDb(x);save();alert('Dane zaimportowane pomyślnie.');return true}
 async function encodeQRPayload(){
   const raw=JSON.stringify(db);
   if(!('CompressionStream' in window)) return 'MH1J:'+btoa(unescape(encodeURIComponent(raw)));
