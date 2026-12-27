@@ -107,16 +107,24 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 </section>
 <section id="fattening" class="hidden">
 <h2>Tucz</h2>
-<button class="primary" onclick="showForm('fatteningForm')">+ Dodaj wpis tuczu</button>
-<form id="fatteningForm" class="hidden" onsubmit="saveFattening(event)">
-<h3>Nowy wpis tuczu</h3>
-<div class="row"><div><label>Data *</label><input type="date" id="fatteningDate" required></div><div><label>Ilość sztuk *</label><input type="number" id="fatteningCount" min="1" step="1" required placeholder="np. 25"></div></div>
-<label>Nazwa kojca *</label><input id="fatteningPenName" list="fatteningPenOptions" required placeholder="np. Tucznik 1">
-<datalist id="fatteningPenOptions"></datalist>
-<label>Uwagi</label><textarea id="fatteningNotes"></textarea>
-<div class="actions"><button class="primary" type="submit">Zapisz wpis tuczu</button><button class="secondary" type="button" onclick="hideForm('fatteningForm')">Anuluj</button></div>
+<p class="note">Kojce tuczu są osobną listą — nie są powiązane z kojcami z zakładki „Kojce”. Stan w każdym kojcu jest liczony na podstawie dodanych i odjętych sztuk.</p>
+<h3>Kojce tuczu</h3>
+<button class="primary" onclick="showForm('fatteningPenForm')">+ Dodaj kojec tuczu</button>
+<form id="fatteningPenForm" class="hidden" onsubmit="saveFatteningPen(event)">
+<label>Nazwa kojca tuczu *</label><input id="fatteningPenName" required maxlength="60" placeholder="np. Tucz 1">
+<div class="actions"><button class="primary" type="submit">Zapisz kojec</button><button class="secondary" type="button" onclick="hideForm('fatteningPenForm')">Anuluj</button></div>
 </form>
-<h3 style="margin-top:22px">Historia tuczu</h3><div id="fatteningList"></div>
+<h3 style="margin-top:22px">Dodawanie sztuk do tuczu</h3>
+<button class="primary" onclick="showForm('fatteningForm')">+ Dodaj sztuki do kojca</button>
+<form id="fatteningForm" class="hidden" onsubmit="saveFattening(event)">
+<h3>Nowa partia</h3>
+<div class="row"><div><label>Data przyjęcia *</label><input type="date" id="fatteningDate" required></div><div><label>Ilość sztuk *</label><input type="number" id="fatteningCount" min="1" step="1" required placeholder="np. 25"></div></div>
+<label>Kojec tuczu *</label><select id="fatteningPenSelect" required></select>
+<label>Uwagi</label><textarea id="fatteningNotes"></textarea>
+<p id="fatteningNoPensNote" class="note hidden">Najpierw dodaj osobny kojec tuczu powyżej.</p>
+<div class="actions"><button class="primary" type="submit">Zapisz partię</button><button class="secondary" type="button" onclick="hideForm('fatteningForm')">Anuluj</button></div>
+</form>
+<h3 style="margin-top:22px">Kojce tuczu i aktualny stan</h3><div id="fatteningPensList"></div>
 </section>
 </main>
 <footer>Moja Hodowla · Dane pozostają w tej przeglądarce</footer>
@@ -125,12 +133,30 @@ const KEY='mojaHodowla_v1';
 let db=load();
 function normalizeDb(data){
   const source=data&&typeof data==='object'?data:{};
+  const oldFattenings=Array.isArray(source.fattenings)?source.fattenings:[];
+  // Migrate old free-text fattening pen names into their own dedicated pen list.
+  let fatteningPens=Array.isArray(source.fatteningPens)?source.fatteningPens:[];
+  if(!Array.isArray(source.fatteningPens)){
+    const names=[...new Set(oldFattenings.map(x=>String(x.pen||'').trim()).filter(Boolean))];
+    fatteningPens=names.map((name,i)=>({id:'fattening-pen-'+(i+1),name}));
+  }
+  const byName=new Map(fatteningPens.map(p=>[String(p.name||'').trim().toLowerCase(),p.id]));
+  const fattenings=oldFattenings.map(x=>{
+    const count=Math.max(0,Number(x.count)||0);
+    return {...x,
+      penId:x.penId||byName.get(String(x.pen||'').trim().toLowerCase())||'',
+      count,
+      initialCount:Math.max(0,Number(x.initialCount)||count),
+      removals:Array.isArray(x.removals)?x.removals:[]
+    };
+  });
   return {...source,
     sows:Array.isArray(source.sows)?source.sows:[],
     pens:Array.isArray(source.pens)?source.pens:[],
     breeds:Array.isArray(source.breeds)?source.breeds:[],
     litters:Array.isArray(source.litters)?source.litters:[],
-    fattenings:Array.isArray(source.fattenings)?source.fattenings:[]
+    fatteningPens,
+    fattenings
   };
 }
 function load(){try{return normalizeDb(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalizeDb(null)}}
@@ -141,7 +167,7 @@ function dateAdd(d,n){let x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);ret
 function fmt(d){return d?new Date(d+'T12:00:00').toLocaleDateString('pl-PL'):'—'}
 function todayStr(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function sowName(id){let s=db.sows.find(x=>x.id===id);return s?s.number:'Nieznana locha'}
-function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects();if(id==='fatteningForm'){if(!fatteningDate.value)fatteningDate.value=todayStr();fillFatteningPenOptions()}}
+function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects();if(id==='fatteningForm'){const dateInput=document.getElementById('fatteningDate');if(!dateInput.value)dateInput.value=todayStr();fillFatteningPenOptions()}}
 function hideForm(id){document.getElementById(id).classList.add('hidden')}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['home','sows','pens','events','fattening'].forEach(t=>document.getElementById(t).classList.toggle('hidden',t!==b.dataset.tab));render()});
 function fillSowSelects(){['breedSow','litterSow'].forEach(id=>{let el=document.getElementById(id);el.innerHTML='<option value="">Wybierz lochę</option>'+db.sows.map(s=>`<option value="${s.id}">${esc(s.number)}</option>`).join('')})}
@@ -155,9 +181,68 @@ function saveBreed(e){e.preventDefault();let d=breedDate.value;if(!breedSow.valu
 function markRepeatChecked(id){let breed=db.breeds.find(b=>b.id===id);if(!breed)return;breed.repeatChecked=true;breed.repeatCheckedAt=todayStr();save()}
 function getRepeatDate(b){return b.repeatDate||dateAdd(b.date,21)}
 function saveLitter(e){e.preventDefault();db.litters.push({id:uid(),sow:litterSow.value,date:litterDate.value,number:litterNumber.value.trim(),alive:+bornAlive.value||0,dead:+bornDead.value||0,weaned:+weaned.value||0,notes:litterNotes.value.trim()});e.target.reset();hideForm('litterForm');save()}
-function fillFatteningPenOptions(){let el=document.getElementById('fatteningPenOptions');el.innerHTML=db.pens.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}
-function saveFattening(e){e.preventDefault();let count=Number(fatteningCount.value);let pen=fatteningPenName.value.trim();if(!Number.isInteger(count)||count<1||!pen){alert('Wpisz prawidłową ilość sztuk i nazwę kojca.');return}db.fattenings.push({id:uid(),date:fatteningDate.value,count,pen,notes:fatteningNotes.value.trim()});e.target.reset();hideForm('fatteningForm');save()}
-function deleteFattening(id){if(!confirm('Usunąć ten wpis tuczu?'))return;db.fattenings=db.fattenings.filter(x=>x.id!==id);save()}
+function fillFatteningPenOptions(){
+  const el=document.getElementById('fatteningPenSelect');
+  const selected=el.value;
+  el.innerHTML='<option value="">Wybierz kojec tuczu</option>'+db.fatteningPens.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  if(db.fatteningPens.some(p=>p.id===selected))el.value=selected;
+  const noPens=!db.fatteningPens.length;
+  document.getElementById('fatteningNoPensNote').classList.toggle('hidden',!noPens);
+  el.disabled=noPens;
+  document.querySelector('#fatteningForm button[type="submit"]').disabled=noPens;
+}
+function saveFatteningPen(e){
+  e.preventDefault();
+  const name=document.getElementById('fatteningPenName').value.trim();
+  if(!name){alert('Wpisz nazwę kojca tuczu.');return}
+  if(db.fatteningPens.some(p=>String(p.name).trim().toLowerCase()===name.toLowerCase())){alert('Kojec tuczu o takiej nazwie już istnieje.');return}
+  db.fatteningPens.push({id:uid(),name});
+  e.target.reset();hideForm('fatteningPenForm');save();
+}
+function saveFattening(e){
+  e.preventDefault();
+  const count=Number(document.getElementById('fatteningCount').value);
+  const penId=document.getElementById('fatteningPenSelect').value;
+  const pen=db.fatteningPens.find(p=>p.id===penId);
+  if(!Number.isInteger(count)||count<1||!pen){alert('Wybierz kojec tuczu i wpisz prawidłową ilość sztuk.');return}
+  db.fattenings.push({id:uid(),date:document.getElementById('fatteningDate').value,count,initialCount:count,penId:pen.id,pen:pen.name,notes:document.getElementById('fatteningNotes').value.trim(),removals:[]});
+  e.target.reset();hideForm('fatteningForm');save();
+}
+function showFatteningRemovalForm(id){
+  const form=document.getElementById('removeFattening-'+id);
+  if(!form)return;
+  form.classList.toggle('hidden');
+  const date=form.querySelector('[name="removeDate"]');
+  if(date&&!date.value)date.value=todayStr();
+}
+function removeOneFatteningAnimal(e,id){
+  e.preventDefault();
+  const batch=db.fattenings.find(x=>x.id===id);
+  if(!batch||Number(batch.count)<=0){alert('W tej partii nie ma już aktywnych sztuk.');return}
+  const form=e.currentTarget;
+  const date=form.querySelector('[name="removeDate"]').value||todayStr();
+  const reason=form.querySelector('[name="removeReason"]').value;
+  const note=form.querySelector('[name="removeNote"]').value.trim();
+  batch.count=Math.max(0,Number(batch.count)-1);
+  if(!Array.isArray(batch.removals))batch.removals=[];
+  batch.removals.push({id:uid(),date,reason,note});
+  form.reset();form.classList.add('hidden');save();
+}
+function deleteFattening(id){
+  const batch=db.fattenings.find(x=>x.id===id);
+  if(!batch)return;
+  if(!confirm('Usunąć całą partię wraz z historią odjętych sztuk?'))return;
+  db.fattenings=db.fattenings.filter(x=>x.id!==id);save();
+}
+function deleteFatteningPen(id){
+  const pen=db.fatteningPens.find(p=>p.id===id);
+  if(!pen)return;
+  if(db.fattenings.some(x=>x.penId===id||String(x.pen||'').toLowerCase()===String(pen.name).toLowerCase())){
+    alert('Nie można usunąć kojca, w którym są zapisane partie lub historia tuczu.');return;
+  }
+  if(!confirm('Usunąć kojec tuczu „'+pen.name+'”?'))return;
+  db.fatteningPens=db.fatteningPens.filter(p=>p.id!==id);save();
+}
 
 function deleteItem(type,id){if(!confirm('Usunąć ten wpis?'))return;db[type]=db[type].filter(x=>x.id!==id);save()}
 function renderSows(){let q=(document.getElementById('sowSearch').value||'').toLowerCase();let arr=db.sows.filter(s=>(s.number+' '+s.tag).toLowerCase().includes(q));sowList.innerHTML=arr.length?arr.map(s=>`<div class="card"><h3>${esc(s.number)}</h3><span class="pill">${esc(s.status)}</span><span class="pill">${esc(db.pens.find(p=>p.id===s.pen)?.name||'Bez kojca')}</span><p class="muted">Kolczyk: ${esc(s.tag||'—')} · Rasa: ${esc(s.breed||'—')}</p>${s.notes?`<p>${esc(s.notes)}</p>`:''}<div class="actions"><button class="secondary" onclick="editSow('${s.id}')">Edytuj</button><button class="danger" onclick="deleteSow('${s.id}')">Usuń</button></div></div>`).join(''):'<div class="empty">Nie ma jeszcze loch. Dodaj pierwszą lochę.</div>'}
@@ -173,13 +258,26 @@ function renderHome(){
   document.getElementById('upcoming').innerHTML=upcoming.length?upcoming.map(b=>`<div class="card"><strong>${esc(sowName(b.sow))}</strong><p class="muted">Przewidywany poród: ${fmt(b.due)}</p></div>`).join(''):'<div class="empty">Brak zapisanych przyszłych terminów. Dodaj krycie, aby obliczyć termin porodu.</div>';
 }
 function renderFattening(){
-  fatteningList.innerHTML=db.fattenings.length?db.fattenings.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="card"><h3>${esc(x.pen)}</h3><p class="muted">Data: ${fmt(x.date)}</p><span class="pill">Ilość sztuk: ${Number(x.count)||0}</span>${x.notes?`<p>${esc(x.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteFattening('${x.id}')">Usuń wpis</button></div></div>`).join(''):'<div class="empty">Brak wpisów tuczu. Dodaj pierwszy wpis, aby zapisać liczbę sztuk i kojec.</div>';
+  const pensList=document.getElementById('fatteningPensList');
+  pensList.innerHTML=db.fatteningPens.length?db.fatteningPens.map(p=>{
+    const batches=db.fattenings.filter(x=>x.penId===p.id||(!x.penId&&String(x.pen||'').trim().toLowerCase()===String(p.name).trim().toLowerCase())).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+    const total=batches.reduce((sum,x)=>sum+Math.max(0,Number(x.count)||0),0);
+    const batchHtml=batches.length?batches.map(x=>{
+      const history=Array.isArray(x.removals)?x.removals:[];
+      const original=Math.max(Number(x.initialCount)||0,Number(x.count)||0);
+      const historyHtml=history.length?`<details style="margin-top:8px"><summary>Historia odjętych sztuk (${history.length})</summary>${history.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<p class="muted">${fmt(r.date)} · ${esc(r.reason||'Nie podano powodu')}${r.note?' · '+esc(r.note):''}</p>`).join('')}</details>`:'<p class="note">Nie odjęto jeszcze żadnych sztuk.</p>';
+      const removeForm=`<form id="removeFattening-${x.id}" class="hidden fattening-removal-form" onsubmit="removeOneFatteningAnimal(event,'${x.id}')"><strong>Odjęcie jednej sztuki</strong><label>Powód *</label><select name="removeReason" required><option>Padnięcie</option><option>Sprzedaż</option><option>Przeniesienie do innego kojca</option><option>Inne</option></select><label>Data *</label><input type="date" name="removeDate" required value="${todayStr()}"><label>Uwagi</label><input name="removeNote" maxlength="120" placeholder="np. numer sztuki lub dodatkowa informacja"><div class="actions"><button class="danger" type="submit">Potwierdź odjęcie 1 sztuki</button><button class="secondary" type="button" onclick="hideForm('removeFattening-${x.id}')">Anuluj</button></div></form>`;
+      return `<div class="card" style="background:#f8faf8"><h3>Partia z dnia ${fmt(x.date)}</h3><span class="pill">Stan: ${Math.max(0,Number(x.count)||0)} szt.</span><span class="pill">Przyjęto: ${original} szt.</span>${x.notes?`<p>${esc(x.notes)}</p>`:''}${historyHtml}<div class="actions">${Number(x.count)>0?`<button class="secondary" onclick="showFatteningRemovalForm('${x.id}')">Odejmij 1 sztukę</button>`:'<span class="note">W tej partii nie ma już aktywnych sztuk.</span>'}<button class="danger" onclick="deleteFattening('${x.id}')">Usuń partię</button></div>${removeForm}</div>`;
+    }).join(''):'<p class="note">Nie dodano jeszcze sztuk do tego kojca.</p>';
+    return `<div class="card"><h3>${esc(p.name)}</h3><span class="pill">Aktualny stan: ${total} szt.</span><p class="muted">Liczba partii: ${batches.length}</p>${batchHtml}<div class="actions">${batches.length?'<p class="note">Kojec ma zapisaną historię partii i nie można go usunąć.</p>':`<button class="danger" onclick="deleteFatteningPen('${p.id}')">Usuń kojec</button>`}</div></div>`;
+  }).join(''):'<div class="empty">Nie ma jeszcze kojców tuczu. Dodaj pierwszy kojec powyżej — będzie niezależny od zwykłych kojców hodowlanych.</div>';
+  fillFatteningPenOptions();
 }
-function render(){fillPenSelect();fillFatteningPenOptions();renderHome();renderSows();renderPens();renderEvents();renderFattening();fillSowSelects()}
+function render(){fillPenSelect();renderHome();renderSows();renderPens();renderEvents();renderFattening();fillSowSelects()}
 function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='moja-hodowla-kopia.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!validBackup(x))throw Error();if(!confirm('Import zastąpi obecne dane. Kontynuować?'))return;db=normalizeDb(x);save();alert('Dane zaimportowane.')}catch(err){alert('Nieprawidłowy plik kopii zapasowej.')}};r.readAsText(f);e.target.value=''}
 let qrScanner=null;
-function validBackup(x){return x&&Array.isArray(x.sows)&&Array.isArray(x.pens)&&Array.isArray(x.breeds)&&Array.isArray(x.litters)&&(!('fattenings' in x)||Array.isArray(x.fattenings))}
+function validBackup(x){return x&&Array.isArray(x.sows)&&Array.isArray(x.pens)&&Array.isArray(x.breeds)&&Array.isArray(x.litters)&&(!('fattenings' in x)||Array.isArray(x.fattenings))&&(!('fatteningPens' in x)||Array.isArray(x.fatteningPens))}
 function applyImportedData(x){if(!validBackup(x)){alert('Kod QR nie zawiera prawidłowej kopii danych.');return false}if(!confirm('Import zastąpi obecne dane na tym urządzeniu. Kontynuować?'))return false;db=normalizeDb(x);save();alert('Dane zaimportowane pomyślnie.');return true}
 async function encodeQRPayload(){
   const raw=JSON.stringify(db);

@@ -18,3 +18,5 @@ Dane są przechowywane lokalnie na każdym urządzeniu. Nie synchronizują się 
 Przenoszenie danych: użyj eksportu/importu kopii lub funkcji QR w aplikacji.
 
 Nowe funkcje: przypomnienie o kontroli powtórki 21 dni po kryciu oraz rejestr tuczu z datą, ilością sztuk i nazwą kojca. Przypomnienia są wyświetlane na ekranie Start po otwarciu aplikacji; nie są to powiadomienia push działające w tle.
+
+Aktualizacja Tucz: osobna lista kojców tuczu (niezależna od zwykłych kojców), dodawanie partii do wybranego kojca oraz odjęcie pojedynczej sztuki z zapisem daty i przyczyny (np. padnięcie, sprzedaż, przeniesienie). Dotychczasowe wpisy tuczu są automatycznie przypisywane do osobnej listy kojców na podstawie zapisanych nazw.
