@@ -16,8 +16,8 @@
 header{background:var(--green);color:white;padding:calc(16px + env(safe-area-inset-top)) 18px 18px}
 header h1{margin:0;font-size:23px}header p{margin:5px 0 0;color:#dce9e1;font-size:13px}
 main{max-width:760px;margin:auto;padding:16px 14px 100px}
-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:0 0 16px}
-nav button{border:1px solid var(--line);background:white;color:var(--ink);padding:11px 3px;border-radius:12px;font-size:12px}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 16px}
+nav button{border:1px solid var(--line);background:white;color:var(--ink);padding:10px 3px;border-radius:12px;font-size:11px;line-height:1.2;min-height:42px}
 nav button.active{background:var(--green);color:white;border-color:var(--green)}
 h2{font-size:20px;margin:8px 0 14px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .stat,.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:14px}
@@ -35,6 +35,16 @@ textarea{min-height:70px;resize:vertical}.row{display:grid;grid-template-columns
 .empty{padding:24px;text-align:center;color:var(--muted);background:white;border:1px dashed var(--line);border-radius:14px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .search{margin-bottom:10px}.note{font-size:12px;color:var(--muted);line-height:1.45}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:12px 0}
+.calendar-weekday{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:5px 0}
+.calendar-day{min-width:0;min-height:66px;padding:6px 2px;background:#fff;border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.calendar-day.today{border:2px solid var(--green)}.calendar-day.selected{background:var(--green2);border:2px solid var(--green)}
+.calendar-day-number{font-size:14px;font-weight:700}.calendar-day-meta{font-size:9px;line-height:1.15;color:var(--muted);overflow-wrap:anywhere}.calendar-day.has-events .calendar-day-meta{color:var(--green);font-weight:700}
+.calendar-legend{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 12px}.calendar-legend .pill{margin-left:0}
+.month-title{text-transform:capitalize;font-weight:700;text-align:center;flex:1;padding:8px 3px}
+.sale-total{background:var(--green2);color:var(--green);padding:12px;border-radius:10px;font-weight:700;margin:10px 0}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:5px}
+@media(max-width:370px){nav{gap:5px}nav button{font-size:10px;padding:8px 2px}.calendar-day{min-height:58px}.calendar-day-meta{font-size:8px}}
 footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));text-align:center;font-size:11px;color:var(--muted)}
 @media(min-width:600px){main{padding-top:24px}.grid{grid-template-columns:repeat(4,1fr)}}
 </style>
@@ -43,7 +53,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <header><h1>🐖 Moja Hodowla</h1><p>Elektroniczna książka hodowlana · działa lokalnie na tym urządzeniu</p></header>
 <main>
 <nav>
-<button class="active" data-tab="home">Start</button><button data-tab="sows">Lochy</button><button data-tab="pens">Kojce</button><button data-tab="events">Krycia i mioty</button><button data-tab="fattening">Tucz</button>
+<button class="active" data-tab="home">Start</button><button data-tab="sows">Lochy</button><button data-tab="pens">Kojce</button><button data-tab="events">Krycia i mioty</button><button data-tab="calendar">Kalendarz</button><button data-tab="fattening">Tucz</button><button data-tab="sales">Sprzedaż</button><button data-tab="stats">Statystyki</button>
 </nav>
 <section id="home">
 <h2>Panel gospodarstwa</h2>
@@ -105,6 +115,19 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 </form>
 <h3>Historia kryć</h3><div id="breedList"></div><h3 style="margin-top:22px">Historia miotów</h3><div id="litterList"></div>
 </section>
+<section id="calendar" class="hidden">
+<h2>Kalendarz kryć i porodów</h2>
+<p class="note">Kalendarz pokazuje kontrole powtórek 21 dni po kryciu, przewidywane terminy porodów (około 114 dni po kryciu) oraz zapisane porody i mioty.</p>
+<div class="toolbar" style="align-items:center">
+<button class="secondary" type="button" onclick="changeCalendarMonth(-1)">‹ Poprzedni</button>
+<strong id="calendarMonth" class="month-title"></strong>
+<button class="secondary" type="button" onclick="changeCalendarMonth(1)">Następny ›</button>
+</div>
+<div class="calendar-legend"><span class="pill">Powtórka</span><span class="pill">Termin porodu</span><span class="pill">Poród / miot</span></div>
+<div id="calendarGrid" class="calendar-grid"></div>
+<h3 id="calendarSelectedTitle">Zdarzenia w wybranym dniu</h3>
+<div id="calendarDayEvents"></div>
+</section>
 <section id="fattening" class="hidden">
 <h2>Tucz</h2>
 <p class="note">Kojce tuczu są osobną listą — nie są powiązane z kojcami z zakładki „Kojce”. Stan w każdym kojcu jest liczony na podstawie dodanych i odjętych sztuk.</p>
@@ -125,6 +148,32 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <div class="actions"><button class="primary" type="submit">Zapisz partię</button><button class="secondary" type="button" onclick="hideForm('fatteningForm')">Anuluj</button></div>
 </form>
 <h3 style="margin-top:22px">Kojce tuczu i aktualny stan</h3><div id="fatteningPensList"></div>
+</section>
+<section id="sales" class="hidden">
+<h2>Sprzedaż</h2>
+<p class="note">Rejestruj sprzedaż sztuk i przychód. Po wybraniu partii tuczu aplikacja automatycznie odejmie sprzedane sztuki ze stanu tej partii.</p>
+<button class="primary" onclick="showForm('saleForm')">+ Zapisz sprzedaż</button>
+<form id="saleForm" class="hidden" onsubmit="saveSale(event)">
+<h3>Nowa sprzedaż</h3>
+<div class="row"><div><label>Data sprzedaży *</label><input id="saleDate" type="date" required></div><div><label>Liczba sztuk *</label><input id="saleCount" type="number" min="1" step="1" required placeholder="np. 12" oninput="updateSaleTotalPreview()"></div></div>
+<label>Sposób rozliczenia *</label><select id="salePricing" onchange="updateSalePricingFields()"><option value="head">Cena za sztukę</option><option value="kg">Cena za kilogram</option></select>
+<div class="row"><div><label id="salePriceLabel">Cena za sztukę (zł) *</label><input id="saleUnitPrice" type="number" min="0" step="0.01" required placeholder="np. 650" oninput="updateSaleTotalPreview()"></div><div id="saleWeightWrap" class="hidden"><label>Łączna masa (kg) *</label><input id="saleTotalWeight" type="number" min="0.01" step="0.01" placeholder="np. 1450" oninput="updateSaleTotalPreview()"></div></div>
+<label>Powiąż z partią tuczu (opcjonalnie)</label><select id="saleBatch" onchange="updateSaleBatchHint()"><option value="">Bez powiązania z partią</option></select>
+<p id="saleBatchHint" class="note">Po wybraniu partii sprzedana liczba sztuk zostanie automatycznie odjęta od jej stanu i zapisana w historii jako sprzedaż.</p>
+<label>Odbiorca / kupujący</label><input id="saleBuyer" maxlength="100" placeholder="np. nazwa odbiorcy">
+<label>Uwagi</label><textarea id="saleNotes" placeholder="Dodatkowe informacje"></textarea>
+<div id="saleTotalPreview" class="sale-total">Wartość sprzedaży: 0,00 zł</div>
+<div class="actions"><button class="primary" type="submit">Zapisz sprzedaż</button><button class="secondary" type="button" onclick="hideForm('saleForm')">Anuluj</button></div>
+</form>
+<h3 style="margin-top:22px">Historia sprzedaży</h3><div id="salesList"></div>
+</section>
+<section id="stats" class="hidden">
+<h2>Statystyki gospodarstwa</h2>
+<p class="note">Podsumowanie jest obliczane z wpisów zapisanych w aplikacji. Stan sztuk obejmuje aktywne lochy i aktualny stan partii tuczu; nie dolicza automatycznie prosiąt, które nie zostały osobno wpisane do tuczu.</p>
+<h3>Bieżący stan</h3><div class="grid" id="statsCurrent"></div>
+<h3 style="margin-top:22px">Wyniki w <span id="statsYear"></span> roku</h3><div class="grid" id="statsYearly"></div>
+<h3 style="margin-top:22px">Od początku prowadzenia zapisów</h3><div class="grid" id="statsAllTime"></div>
+<div class="card" style="margin-top:16px"><h3>Urodzenia i ubytki</h3><div id="statsBirthsRemovals"></div></div>
 </section>
 </main>
 <footer>Moja Hodowla · Dane pozostają w tej przeglądarce</footer>
@@ -156,7 +205,8 @@ function normalizeDb(data){
     breeds:Array.isArray(source.breeds)?source.breeds:[],
     litters:Array.isArray(source.litters)?source.litters:[],
     fatteningPens,
-    fattenings
+    fattenings,
+    sales:Array.isArray(source.sales)?source.sales:[]
   };
 }
 function load(){try{return normalizeDb(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalizeDb(null)}}
@@ -167,9 +217,9 @@ function dateAdd(d,n){let x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);ret
 function fmt(d){return d?new Date(d+'T12:00:00').toLocaleDateString('pl-PL'):'—'}
 function todayStr(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function sowName(id){let s=db.sows.find(x=>x.id===id);return s?s.number:'Nieznana locha'}
-function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects();if(id==='fatteningForm'){const dateInput=document.getElementById('fatteningDate');if(!dateInput.value)dateInput.value=todayStr();fillFatteningPenOptions()}}
+function showForm(id){document.getElementById(id).classList.remove('hidden');if(id==='breedForm'||id==='litterForm')fillSowSelects();if(id==='fatteningForm'){const dateInput=document.getElementById('fatteningDate');if(!dateInput.value)dateInput.value=todayStr();fillFatteningPenOptions()}if(id==='saleForm'){const dateInput=document.getElementById('saleDate');if(!dateInput.value)dateInput.value=todayStr();fillSaleBatchOptions();updateSalePricingFields();updateSaleTotalPreview()}}
 function hideForm(id){document.getElementById(id).classList.add('hidden')}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['home','sows','pens','events','fattening'].forEach(t=>document.getElementById(t).classList.toggle('hidden',t!==b.dataset.tab));render()});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['home','sows','pens','events','calendar','fattening','sales','stats'].forEach(t=>document.getElementById(t).classList.toggle('hidden',t!==b.dataset.tab));render()});
 function fillSowSelects(){['breedSow','litterSow'].forEach(id=>{let el=document.getElementById(id);el.innerHTML='<option value="">Wybierz lochę</option>'+db.sows.map(s=>`<option value="${s.id}">${esc(s.number)}</option>`).join('')})}
 function fillPenSelect(){let el=document.getElementById('sowPen');let v=el.value;el.innerHTML='<option value="">Nie przypisano</option>'+db.pens.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');el.value=v}
 function saveSow(e){e.preventDefault();let id=document.getElementById('sowId').value;let obj={id:id||uid(),number:sowNumber.value.trim(),tag:sowTag.value.trim(),breed:sowBreed.value.trim(),pen:sowPen.value,status:sowStatus.value,notes:sowNotes.value.trim()};if(db.sows.some(s=>s.number===obj.number&&s.id!==id)){alert('Locha o takim numerze już istnieje.');return}if(id)db.sows=db.sows.map(s=>s.id===id?obj:s);else db.sows.push(obj);e.target.reset();hideForm('sowForm');save()}
@@ -180,6 +230,142 @@ function deletePen(id){if(!confirm('Usunąć kojec?'))return;db.pens=db.pens.fil
 function saveBreed(e){e.preventDefault();let d=breedDate.value;if(!breedSow.value)return;db.breeds.push({id:uid(),sow:breedSow.value,date:d,due:dateAdd(d,114),repeatDate:dateAdd(d,21),repeatChecked:false,boar:boarNumber.value.trim(),notes:breedNotes.value.trim()});e.target.reset();hideForm('breedForm');save()}
 function markRepeatChecked(id){let breed=db.breeds.find(b=>b.id===id);if(!breed)return;breed.repeatChecked=true;breed.repeatCheckedAt=todayStr();save()}
 function getRepeatDate(b){return b.repeatDate||dateAdd(b.date,21)}
+
+let calendarYear=new Date().getFullYear();
+let calendarMonth=new Date().getMonth();
+let selectedCalendarDate=todayStr();
+function calendarEvents(){
+  const events=[];
+  db.breeds.forEach(b=>{
+    const repeatDate=getRepeatDate(b);
+    events.push({date:repeatDate,type:'repeat',title:sowName(b.sow),detail:'Kontrola powtórki po kryciu z '+fmt(b.date),checked:!!b.repeatChecked});
+    const due=b.due||dateAdd(b.date,114);
+    const hasLitter=db.litters.some(l=>{
+      if(l.sow!==b.sow||!l.date)return false;
+      const diff=Math.round((new Date(l.date+'T12:00:00')-new Date(b.date+'T12:00:00'))/86400000);
+      return diff>=85&&diff<=145;
+    });
+    if(!hasLitter)events.push({date:due,type:'due',title:sowName(b.sow),detail:'Przewidywany poród po kryciu z '+fmt(b.date)});
+  });
+  db.litters.forEach(l=>events.push({date:l.date,type:'birth',title:sowName(l.sow)+' · miot '+(l.number||'—'),detail:'Żywo urodzone: '+(Number(l.alive)||0)+' · Martwo urodzone: '+(Number(l.dead)||0)+' · Odsadzone: '+(Number(l.weaned)||0)}));
+  return events.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function changeCalendarMonth(delta){
+  const d=new Date(calendarYear,calendarMonth+delta,1);
+  calendarYear=d.getFullYear();calendarMonth=d.getMonth();
+  const candidate=new Date(selectedCalendarDate+'T12:00:00');
+  selectedCalendarDate=candidate.getFullYear()===calendarYear&&candidate.getMonth()===calendarMonth?selectedCalendarDate:`${calendarYear}-${String(calendarMonth+1).padStart(2,'0')}-01`;
+  renderCalendar();
+}
+function selectCalendarDay(date){selectedCalendarDate=date;renderCalendar()}
+function renderCalendar(){
+  const monthLabel=new Date(calendarYear,calendarMonth,1).toLocaleDateString('pl-PL',{month:'long',year:'numeric'});
+  document.getElementById('calendarMonth').textContent=monthLabel.charAt(0).toUpperCase()+monthLabel.slice(1);
+  const grid=document.getElementById('calendarGrid');
+  const weekdays=['Pon','Wt','Śr','Czw','Pt','Sob','Niedz'];
+  let html=weekdays.map(x=>`<div class="calendar-weekday">${x}</div>`).join('');
+  const firstOffset=(new Date(calendarYear,calendarMonth,1).getDay()+6)%7;
+  const daysInMonth=new Date(calendarYear,calendarMonth+1,0).getDate();
+  for(let i=0;i<firstOffset;i++)html+='<div></div>';
+  const allEvents=calendarEvents();
+  for(let day=1;day<=daysInMonth;day++){
+    const date=`${calendarYear}-${String(calendarMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const dayEvents=allEvents.filter(e=>e.date===date);
+    const meta=dayEvents.length?(dayEvents.length===1?({repeat:'Powtórka',due:'Poród?',birth:'Miot'}[dayEvents[0].type]):`${dayEvents.length} zdarzenia`):'';
+    const cls=['calendar-day',date===todayStr()?'today':'',date===selectedCalendarDate?'selected':'',dayEvents.length?'has-events':''].filter(Boolean).join(' ');
+    html+=`<button type="button" class="${cls}" onclick="selectCalendarDay('${date}')"><span class="calendar-day-number">${day}</span><span class="calendar-day-meta">${esc(meta)}</span></button>`;
+  }
+  grid.innerHTML=html;
+  const selectedEvents=allEvents.filter(e=>e.date===selectedCalendarDate);
+  document.getElementById('calendarSelectedTitle').textContent='Zdarzenia: '+fmt(selectedCalendarDate);
+  document.getElementById('calendarDayEvents').innerHTML=selectedEvents.length?selectedEvents.map(e=>{
+    const label=e.type==='repeat'?'Kontrola powtórki':e.type==='due'?'Przewidywany poród':'Zapisany poród / miot';
+    const status=e.type==='repeat'?(e.checked?' · kontrola oznaczona jako sprawdzona':' · do sprawdzenia'):'';
+    return `<div class="card"><span class="pill">${label}</span><h3>${esc(e.title)}</h3><p class="muted">${esc(e.detail+status)}</p></div>`;
+  }).join(''):'<div class="empty">Brak zapisanych zdarzeń w tym dniu.</div>';
+}
+
+function money(value){return new Intl.NumberFormat('pl-PL',{style:'currency',currency:'PLN'}).format(Number(value)||0)}
+function saleValue(s){return Number.isFinite(Number(s.totalValue))?Number(s.totalValue):((Number(s.unitPrice)||0)*(s.pricing==='kg'?(Number(s.totalWeight)||0):(Number(s.count)||0)))}
+function fillSaleBatchOptions(){
+  const el=document.getElementById('saleBatch');if(!el)return;
+  const selected=el.value;
+  const options=db.fattenings.filter(b=>(Number(b.count)||0)>0).map(b=>{
+    const pen=db.fatteningPens.find(p=>p.id===b.penId)||db.fatteningPens.find(p=>String(p.name).toLowerCase()===String(b.pen||'').toLowerCase());
+    return `<option value="${esc(b.id)}">${esc(pen?.name||b.pen||'Tucz')} · stan ${Number(b.count)||0} szt. · ${fmt(b.date)}</option>`;
+  }).join('');
+  el.innerHTML='<option value="">Bez powiązania z partią</option>'+options;
+  if(db.fattenings.some(b=>b.id===selected&&(Number(b.count)||0)>0))el.value=selected;
+  updateSaleBatchHint();
+}
+function updateSaleBatchHint(){
+  const id=document.getElementById('saleBatch').value;
+  const batch=db.fattenings.find(b=>b.id===id);
+  document.getElementById('saleBatchHint').textContent=batch?`Wybrana partia ma obecnie ${Number(batch.count)||0} szt. Sprzedaż automatycznie odejmie z niej wpisaną liczbę sztuk.`:'Po wybraniu partii sprzedana liczba sztuk zostanie automatycznie odjęta od jej stanu i zapisana w historii jako sprzedaż.';
+}
+function updateSalePricingFields(){
+  const mode=document.getElementById('salePricing').value;
+  document.getElementById('salePriceLabel').textContent=mode==='kg'?'Cena za kilogram (zł) *':'Cena za sztukę (zł) *';
+  document.getElementById('saleWeightWrap').classList.toggle('hidden',mode!=='kg');
+  document.getElementById('saleTotalWeight').required=mode==='kg';
+  updateSaleTotalPreview();
+}
+function updateSaleTotalPreview(){
+  const count=Number(document.getElementById('saleCount')?.value)||0;
+  const price=Number(document.getElementById('saleUnitPrice')?.value)||0;
+  const mode=document.getElementById('salePricing')?.value||'head';
+  const weight=Number(document.getElementById('saleTotalWeight')?.value)||0;
+  const total=price*(mode==='kg'?weight:count);
+  const el=document.getElementById('saleTotalPreview');
+  if(el)el.textContent='Wartość sprzedaży: '+money(total)+(mode==='kg'&&weight>0?' · średnio '+(weight/Math.max(count,1)).toFixed(2).replace('.',',')+' kg/szt.':'');
+}
+function saveSale(e){
+  e.preventDefault();
+  const date=document.getElementById('saleDate').value;
+  const count=Number(document.getElementById('saleCount').value);
+  const pricing=document.getElementById('salePricing').value;
+  const unitPrice=Number(document.getElementById('saleUnitPrice').value);
+  const totalWeight=pricing==='kg'?Number(document.getElementById('saleTotalWeight').value):0;
+  const batchId=document.getElementById('saleBatch').value;
+  const batch=batchId?db.fattenings.find(x=>x.id===batchId):null;
+  if(!date||!Number.isInteger(count)||count<1||!Number.isFinite(unitPrice)||unitPrice<0){alert('Sprawdź datę, liczbę sztuk i cenę sprzedaży.');return}
+  if(pricing==='kg'&&(!Number.isFinite(totalWeight)||totalWeight<=0)){alert('Przy rozliczeniu za kilogram wpisz łączną masę większą od zera.');return}
+  if(batchId&&!batch){alert('Wybrana partia tuczu już nie istnieje. Odśwież formularz i wybierz ją ponownie.');return}
+  if(batch&&count>Math.max(0,Number(batch.count)||0)){alert(`Nie można sprzedać ${count} szt. — w wybranej partii jest tylko ${Number(batch.count)||0} szt.`);return}
+  const buyer=document.getElementById('saleBuyer').value.trim();
+  const notes=document.getElementById('saleNotes').value.trim();
+  const totalValue=unitPrice*(pricing==='kg'?totalWeight:count);
+  const sale={id:uid(),date,count,pricing,unitPrice,totalWeight,totalValue,buyer,notes,batchId:batchId||'',penId:batch?.penId||'',batchDate:batch?.date||''};
+  if(batch){
+    batch.count=(Number(batch.count)||0)-count;
+    if(!Array.isArray(batch.removals))batch.removals=[];
+    batch.removals.push({id:uid(),date,reason:'Sprzedaż',note:'Odjęcie automatyczne z rejestru sprzedaży'+(buyer?' · '+buyer:''),count,saleId:sale.id});
+  }
+  db.sales.push(sale);
+  e.target.reset();hideForm('saleForm');save();
+}
+function deleteSale(id){
+  const sale=db.sales.find(x=>x.id===id);if(!sale)return;
+  const batch=sale.batchId?db.fattenings.find(x=>x.id===sale.batchId):null;
+  const prompt=batch?'Usunąć wpis sprzedaży? Sztuki zostaną przywrócone do powiązanej partii tuczu.':'Usunąć wpis sprzedaży?';
+  if(!confirm(prompt))return;
+  if(batch&&Array.isArray(batch.removals)){
+    const removal=batch.removals.find(r=>r.saleId===sale.id);
+    if(removal){batch.count=(Number(batch.count)||0)+(Number(removal.count)||Number(sale.count)||0);batch.removals=batch.removals.filter(r=>r.saleId!==sale.id)}
+  }
+  db.sales=db.sales.filter(x=>x.id!==id);save();
+}
+function renderSales(){
+  const list=document.getElementById('salesList');
+  const entries=db.sales.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  list.innerHTML=entries.length?entries.map(s=>{
+    const mode=s.pricing==='kg'?'za kg':'za szt.';
+    const priceDetail=s.pricing==='kg'?`${Number(s.totalWeight||0).toLocaleString('pl-PL')} kg × ${money(s.unitPrice)}/kg`:`${s.count} szt. × ${money(s.unitPrice)}/szt.`;
+    const batch=db.fattenings.find(b=>b.id===s.batchId);
+    const pen=db.fatteningPens.find(p=>p.id===(batch?.penId||s.penId));
+    return `<div class="card"><h3>${fmt(s.date)} · ${Number(s.count)||0} szt.</h3><span class="pill">${money(saleValue(s))}</span><p class="muted">${priceDetail}${s.buyer?' · Odbiorca: '+esc(s.buyer):''}</p>${(batch||pen)?`<p class="note">Powiązany tucz: ${esc(pen?.name||batch?.pen||'partia tuczu')}</p>`:''}${s.notes?`<p>${esc(s.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteSale('${s.id}')">Usuń wpis</button></div></div>`;
+  }).join(''):'<div class="empty">Nie zapisano jeszcze żadnej sprzedaży.</div>';
+}
 function saveLitter(e){e.preventDefault();db.litters.push({id:uid(),sow:litterSow.value,date:litterDate.value,number:litterNumber.value.trim(),alive:+bornAlive.value||0,dead:+bornDead.value||0,weaned:+weaned.value||0,notes:litterNotes.value.trim()});e.target.reset();hideForm('litterForm');save()}
 function fillFatteningPenOptions(){
   const el=document.getElementById('fatteningPenSelect');
@@ -215,17 +401,21 @@ function showFatteningRemovalForm(id){
   const date=form.querySelector('[name="removeDate"]');
   if(date&&!date.value)date.value=todayStr();
 }
-function removeOneFatteningAnimal(e,id){
+function removeFatteningAnimals(e,id){
   e.preventDefault();
   const batch=db.fattenings.find(x=>x.id===id);
-  if(!batch||Number(batch.count)<=0){alert('W tej partii nie ma już aktywnych sztuk.');return}
+  if(!batch){alert('Nie znaleziono partii tuczu.');return}
   const form=e.currentTarget;
+  const available=Math.max(0,Number(batch.count)||0);
+  const amount=Number(form.querySelector('[name="removeCount"]').value);
+  if(!Number.isInteger(amount)||amount<1){alert('Wpisz prawidłową liczbę sztuk do odjęcia.');return}
+  if(amount>available){alert('Nie można odjąć '+amount+' szt. — w tej partii dostępnych jest tylko '+available+' szt.');return}
   const date=form.querySelector('[name="removeDate"]').value||todayStr();
   const reason=form.querySelector('[name="removeReason"]').value;
   const note=form.querySelector('[name="removeNote"]').value.trim();
-  batch.count=Math.max(0,Number(batch.count)-1);
+  batch.count=available-amount;
   if(!Array.isArray(batch.removals))batch.removals=[];
-  batch.removals.push({id:uid(),date,reason,note});
+  batch.removals.push({id:uid(),date,reason,note,count:amount});
   form.reset();form.classList.add('hidden');save();
 }
 function deleteFattening(id){
@@ -265,19 +455,68 @@ function renderFattening(){
     const batchHtml=batches.length?batches.map(x=>{
       const history=Array.isArray(x.removals)?x.removals:[];
       const original=Math.max(Number(x.initialCount)||0,Number(x.count)||0);
-      const historyHtml=history.length?`<details style="margin-top:8px"><summary>Historia odjętych sztuk (${history.length})</summary>${history.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<p class="muted">${fmt(r.date)} · ${esc(r.reason||'Nie podano powodu')}${r.note?' · '+esc(r.note):''}</p>`).join('')}</details>`:'<p class="note">Nie odjęto jeszcze żadnych sztuk.</p>';
-      const removeForm=`<form id="removeFattening-${x.id}" class="hidden fattening-removal-form" onsubmit="removeOneFatteningAnimal(event,'${x.id}')"><strong>Odjęcie jednej sztuki</strong><label>Powód *</label><select name="removeReason" required><option>Padnięcie</option><option>Sprzedaż</option><option>Przeniesienie do innego kojca</option><option>Inne</option></select><label>Data *</label><input type="date" name="removeDate" required value="${todayStr()}"><label>Uwagi</label><input name="removeNote" maxlength="120" placeholder="np. numer sztuki lub dodatkowa informacja"><div class="actions"><button class="danger" type="submit">Potwierdź odjęcie 1 sztuki</button><button class="secondary" type="button" onclick="hideForm('removeFattening-${x.id}')">Anuluj</button></div></form>`;
-      return `<div class="card" style="background:#f8faf8"><h3>Partia z dnia ${fmt(x.date)}</h3><span class="pill">Stan: ${Math.max(0,Number(x.count)||0)} szt.</span><span class="pill">Przyjęto: ${original} szt.</span>${x.notes?`<p>${esc(x.notes)}</p>`:''}${historyHtml}<div class="actions">${Number(x.count)>0?`<button class="secondary" onclick="showFatteningRemovalForm('${x.id}')">Odejmij 1 sztukę</button>`:'<span class="note">W tej partii nie ma już aktywnych sztuk.</span>'}<button class="danger" onclick="deleteFattening('${x.id}')">Usuń partię</button></div>${removeForm}</div>`;
+      const historyHtml=history.length?`<details style="margin-top:8px"><summary>Historia odjętych sztuk (${history.reduce((sum,r)=>sum+(Number(r.count)||1),0)} szt.)</summary>${history.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<p class="muted">${fmt(r.date)} · Odjęto: ${Number(r.count)||1} szt. · ${esc(r.reason||'Nie podano powodu')}${r.note?' · '+esc(r.note):''}</p>`).join('')}</details>`:'<p class="note">Nie odjęto jeszcze żadnych sztuk.</p>';
+      const currentCount=Math.max(0,Number(x.count)||0);
+      const removeForm=`<form id="removeFattening-${x.id}" class="hidden fattening-removal-form" onsubmit="removeFatteningAnimals(event,'${x.id}')"><strong>Odjęcie dowolnej liczby sztuk</strong><label>Ile sztuk odjąć? *</label><input type="number" name="removeCount" min="1" max="${currentCount}" step="1" value="1" required><p class="note">Dostępny stan w tej partii: ${currentCount} szt.</p><label>Powód *</label><select name="removeReason" required><option>Padnięcie</option><option>Sprzedaż</option><option>Przeniesienie do innego kojca</option><option>Inne</option></select><label>Data *</label><input type="date" name="removeDate" required value="${todayStr()}"><label>Uwagi</label><input name="removeNote" maxlength="120" placeholder="np. dodatkowa informacja"><div class="actions"><button class="danger" type="submit">Potwierdź odjęcie sztuk</button><button class="secondary" type="button" onclick="hideForm('removeFattening-${x.id}')">Anuluj</button></div></form>`;
+      return `<div class="card" style="background:#f8faf8"><h3>Partia z dnia ${fmt(x.date)}</h3><span class="pill">Stan: ${currentCount} szt.</span><span class="pill">Przyjęto: ${original} szt.</span>${x.notes?`<p>${esc(x.notes)}</p>`:''}${historyHtml}<div class="actions">${currentCount>0?`<button class="secondary" onclick="showFatteningRemovalForm('${x.id}')">Odejmij sztuki</button>`:'<span class="note">W tej partii nie ma już aktywnych sztuk.</span>'}<button class="danger" onclick="deleteFattening('${x.id}')">Usuń partię</button></div>${removeForm}</div>`;
     }).join(''):'<p class="note">Nie dodano jeszcze sztuk do tego kojca.</p>';
     return `<div class="card"><h3>${esc(p.name)}</h3><span class="pill">Aktualny stan: ${total} szt.</span><p class="muted">Liczba partii: ${batches.length}</p>${batchHtml}<div class="actions">${batches.length?'<p class="note">Kojec ma zapisaną historię partii i nie można go usunąć.</p>':`<button class="danger" onclick="deleteFatteningPen('${p.id}')">Usuń kojec</button>`}</div></div>`;
   }).join(''):'<div class="empty">Nie ma jeszcze kojców tuczu. Dodaj pierwszy kojec powyżej — będzie niezależny od zwykłych kojców hodowlanych.</div>';
   fillFatteningPenOptions();
 }
-function render(){fillPenSelect();renderHome();renderSows();renderPens();renderEvents();renderFattening();fillSowSelects()}
+function renderStats(){
+  const year=Number(todayStr().slice(0,4));
+  const currentYearSales=db.sales.filter(s=>String(s.date||'').startsWith(year+'-'));
+  const allSalesCount=db.sales.reduce((sum,s)=>sum+(Number(s.count)||0),0);
+  const currentSalesCount=currentYearSales.reduce((sum,s)=>sum+(Number(s.count)||0),0);
+  const allSalesValue=db.sales.reduce((sum,s)=>sum+saleValue(s),0);
+  const currentSalesValue=currentYearSales.reduce((sum,s)=>sum+saleValue(s),0);
+  const activeSows=db.sows.filter(s=>!['Sprzedana','Wybrakowana'].includes(s.status)).length;
+  const fatteningCount=db.fattenings.reduce((sum,b)=>sum+Math.max(0,Number(b.count)||0),0);
+  const liveAll=db.litters.reduce((sum,l)=>sum+(Number(l.alive)||0),0);
+  const deadAll=db.litters.reduce((sum,l)=>sum+(Number(l.dead)||0),0);
+  const weanedAll=db.litters.reduce((sum,l)=>sum+(Number(l.weaned)||0),0);
+  const yearLitters=db.litters.filter(l=>String(l.date||'').startsWith(year+'-'));
+  const liveYear=yearLitters.reduce((sum,l)=>sum+(Number(l.alive)||0),0);
+  const deadYear=yearLitters.reduce((sum,l)=>sum+(Number(l.dead)||0),0);
+  const weanedYear=yearLitters.reduce((sum,l)=>sum+(Number(l.weaned)||0),0);
+  const removals=db.fattenings.flatMap(b=>(Array.isArray(b.removals)?b.removals:[]).map(r=>({...r,batchDate:b.date})));
+  const deadRemovals=removals.filter(r=>r.reason==='Padnięcie');
+  const deadYearCount=deadRemovals.filter(r=>String(r.date||'').startsWith(year+'-')).reduce((sum,r)=>sum+(Number(r.count)||1),0);
+  const deadAllCount=deadRemovals.reduce((sum,r)=>sum+(Number(r.count)||1),0);
+  const card=(label,value,sub='')=>`<div class="stat"><small>${label}</small><strong>${value}</strong>${sub?`<div class="stat-sub">${sub}</div>`:''}</div>`;
+  document.getElementById('statsYear').textContent=year;
+  document.getElementById('statsCurrent').innerHTML=[
+    card('Aktywne lochy',activeSows),
+    card('Sztuki w tuczu',fatteningCount),
+    card('Lochy i tuczniki w rejestrze',activeSows+fatteningCount,'Nie obejmuje prosiąt nieujętych w partiach tuczu.'),
+    card('Zwykłe kojce',db.pens.length),
+    card('Kojce tuczu',db.fatteningPens.length),
+    card('Wszystkie zapisane mioty',db.litters.length)
+  ].join('');
+  document.getElementById('statsYearly').innerHTML=[
+    card('Sprzedane sztuki',currentSalesCount),
+    card('Wartość sprzedaży',money(currentSalesValue)),
+    card('Żywo urodzone',liveYear),
+    card('Martwo urodzone',deadYear),
+    card('Odsadzone',weanedYear),
+    card('Padnięcia w tuczu',deadYearCount)
+  ].join('');
+  document.getElementById('statsAllTime').innerHTML=[
+    card('Sprzedane sztuki',allSalesCount),
+    card('Wartość sprzedaży',money(allSalesValue)),
+    card('Żywo urodzone',liveAll),
+    card('Martwo urodzone',deadAll),
+    card('Odsadzone',weanedAll),
+    card('Padnięcia w tuczu',deadAllCount)
+  ].join('');
+  document.getElementById('statsBirthsRemovals').innerHTML=`<p>W bieżącym roku zapisano <strong>${yearLitters.length}</strong> miotów. W tuczu odnotowano <strong>${deadYearCount}</strong> szt. padnięć.</p><p class="note">Wartości pochodzą z zapisanych miotów, rejestru sprzedaży i historii odjęć w tuczu. Sprzedaż wpisana bez powiązania z partią tuczu nie zmienia stanu kojca.</p>`;
+}
+function render(){fillPenSelect();renderHome();renderSows();renderPens();renderEvents();renderCalendar();renderFattening();fillSowSelects();fillSaleBatchOptions();renderSales();renderStats()}
 function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='moja-hodowla-kopia.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!validBackup(x))throw Error();if(!confirm('Import zastąpi obecne dane. Kontynuować?'))return;db=normalizeDb(x);save();alert('Dane zaimportowane.')}catch(err){alert('Nieprawidłowy plik kopii zapasowej.')}};r.readAsText(f);e.target.value=''}
 let qrScanner=null;
-function validBackup(x){return x&&Array.isArray(x.sows)&&Array.isArray(x.pens)&&Array.isArray(x.breeds)&&Array.isArray(x.litters)&&(!('fattenings' in x)||Array.isArray(x.fattenings))&&(!('fatteningPens' in x)||Array.isArray(x.fatteningPens))}
+function validBackup(x){return x&&Array.isArray(x.sows)&&Array.isArray(x.pens)&&Array.isArray(x.breeds)&&Array.isArray(x.litters)&&(!('fattenings' in x)||Array.isArray(x.fattenings))&&(!('fatteningPens' in x)||Array.isArray(x.fatteningPens))&&(!('sales' in x)||Array.isArray(x.sales))}
 function applyImportedData(x){if(!validBackup(x)){alert('Kod QR nie zawiera prawidłowej kopii danych.');return false}if(!confirm('Import zastąpi obecne dane na tym urządzeniu. Kontynuować?'))return false;db=normalizeDb(x);save();alert('Dane zaimportowane pomyślnie.');return true}
 async function encodeQRPayload(){
   const raw=JSON.stringify(db);
