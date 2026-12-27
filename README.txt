@@ -1,25 +1,36 @@
-MOJA HODOWLA – PAKIET PWA
+MOJA HODOWLA — WERSJA v5 Z SYNCHRONIZACJĄ SUPABASE
 
-Wgraj zawartość tego folderu do głównego katalogu repozytorium GitHub:
-- index.html
-- manifest.webmanifest
-- sw.js
-- folder icons/
+CO DODAJE TA WERSJA
+- Logowanie e-mail + hasło.
+- Wspólna kopia danych w bazie Supabase dla kilku urządzeń.
+- Automatyczny zapis do chmury po zmianie danych.
+- Sprawdzanie zmian co 30 sekund i po powrocie do aplikacji.
+- Zabezpieczenie przed nadpisaniem nowszych danych z drugiego urządzenia (wykrywanie konfliktu wersji).
+- Nadal działa lokalny zapis i eksport kopii JSON.
 
-Następnie w GitHub: Settings > Pages > Deploy from a branch > main > /(root).
+WAŻNE PRZED URUCHOMIENIEM
+1. Projekt i konto Supabase powinny zostać założone i zaakceptowane przez dorosłego właściciela/opiekuna gospodarstwa.
+2. W Supabase utwórz projekt w planie Free.
+3. Otwórz SQL Editor > New query, wklej cały plik supabase_setup.sql i kliknij Run.
+4. W ustawieniach projektu znajdź Project URL oraz klucz publiczny Publishable key (albo starszy anon key).
+5. W aplikacji, w sekcji „Synchronizacja między urządzeniami”, wpisz URL i klucz publiczny, a następnie kliknij „Zapisz ustawienia i połącz”.
+6. Wpisz e-mail i hasło i kliknij „Utwórz konto”. Jeśli Supabase wymaga potwierdzenia e-mail, otwórz wiadomość, potwierdź adres, wróć do aplikacji i kliknij „Zaloguj”.
+7. Na pierwszym urządzeniu naciśnij „Wyślij moje dane do chmury”, aby przenieść dotychczasowe wpisy.
+8. Na każdym kolejnym urządzeniu wprowadź ten sam Project URL i Publishable key, zaloguj się tym samym kontem. Jeżeli urządzenie nie ma lokalnych wpisów, aplikacja pobierze dane z chmury.
 
-Android:
-Otwórz opublikowany adres w Chrome, wybierz menu ⋮ i „Zainstaluj aplikację” lub „Dodaj do ekranu głównego”.
+AKTUALIZACJA GITHUB PAGES
+- Przed aktualizacją w obecnej aplikacji kliknij Start > Eksportuj kopię danych i zachowaj plik JSON.
+- Rozpakuj ZIP.
+- W repozytorium GitHub wybierz Add file > Upload files.
+- Wgraj do katalogu głównego: index.html, sw.js, manifest.webmanifest, README.txt, INSTRUKCJA_AKTUALIZACJI.txt oraz folder icons.
+- Pliku supabase_setup.sql nie trzeba umieszczać w GitHub Pages; wykorzystaj go w Supabase SQL Editor.
+- Zatwierdź Commit changes.
 
-iPhone:
-Otwórz adres w Safari, wybierz Udostępnij, a następnie „Dodaj do ekranu początkowego”.
-
-Dane są przechowywane lokalnie na każdym urządzeniu. Nie synchronizują się automatycznie.
-Przenoszenie danych: użyj eksportu/importu kopii lub funkcji QR w aplikacji.
-
-Nowe funkcje: przypomnienie o kontroli powtórki 21 dni po kryciu oraz rejestr tuczu z datą, ilością sztuk i nazwą kojca. Przypomnienia są wyświetlane na ekranie Start po otwarciu aplikacji; nie są to powiadomienia push działające w tle.
-
-Aktualizacja Tucz: osobna lista kojców tuczu (niezależna od zwykłych kojców), dodawanie partii do wybranego kojca oraz odjęcie dowolnej liczby sztuk z zapisem ilości, daty i przyczyny (np. padnięcie, sprzedaż, przeniesienie). Aplikacja nie pozwala odjąć więcej sztuk, niż aktualnie znajduje się w danej partii. Wcześniejsza historia odjęć pojedynczych sztuk nadal jest widoczna jako odjęcie 1 sztuki. Dotychczasowe wpisy tuczu są automatycznie przypisywane do osobnej listy kojców na podstawie zapisanych nazw.
-
-
-Aktualizacja: Kalendarz kryć i porodów (kontrola powtórki 21 dni po kryciu, przewidywany poród około 114 dni po kryciu, zapisane mioty), rejestr sprzedaży (liczba sztuk, cena za sztukę lub kg, łączna masa i wartość, opcjonalne powiązanie z partią tuczu), oraz statystyki gospodarstwa (bieżący stan, urodzenia, sprzedaż, przychód i padnięcia). Sprzedaż powiązana z partią tuczu automatycznie zmniejsza stan; usunięcie takiego wpisu sprzedaży przywraca sztuki do stanu partii. Starsze kopie zapasowe bez pola „sales” nadal są obsługiwane. Wersja pamięci podręcznej: v7.
+BEZPIECZEŃSTWO
+- Do aplikacji wpisuj wyłącznie Publishable key / dawny anon key. Nigdy nie umieszczaj w niej klucza Secret lub service_role.
+- Nie wysyłaj nikomu hasła do Supabase.
+- RLS ogranicza dostęp do wiersza przypisanego do zalogowanego konta.
+- Wszystkie urządzenia muszą używać tego samego konta e-mail.
+- Nie edytuj jednocześnie tych samych wpisów na dwóch urządzeniach. Jeśli pojawi się konflikt, aplikacja wstrzyma synchronizację i pozwoli pobrać nowsze dane albo świadomie zastąpić kopię w chmurze.
+- Zachowaj kopie JSON. Darmowy plan nie zapewnia automatycznych kopii zapasowych i może wstrzymać nieaktywne projekty po tygodniu; po wznowieniu dane projektu pozostają.
+- Bez połączenia z internetem aplikacja nadal zapisuje lokalnie, ale nie synchronizuje zmian, dopóki internet nie wróci.

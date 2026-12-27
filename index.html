@@ -50,13 +50,49 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 </style>
 </head>
 <body>
-<header><h1>🐖 Moja Hodowla</h1><p>Elektroniczna książka hodowlana · działa lokalnie na tym urządzeniu</p></header>
+<header><h1>🐖 Moja Hodowla</h1><p>Elektroniczna książka hodowlana · zapis lokalny i synchronizacja między urządzeniami</p></header>
 <main>
 <nav>
 <button class="active" data-tab="home">Start</button><button data-tab="sows">Lochy</button><button data-tab="pens">Kojce</button><button data-tab="events">Krycia i mioty</button><button data-tab="calendar">Kalendarz</button><button data-tab="fattening">Tucz</button><button data-tab="sales">Sprzedaż</button><button data-tab="stats">Statystyki</button>
 </nav>
 <section id="home">
 <h2>Panel gospodarstwa</h2>
+<div class="card" id="cloudCard">
+<h3>Synchronizacja między urządzeniami</h3>
+<p class="note">Połącz aplikację z bazą online, aby korzystać z tych samych danych na telefonie, tablecie i komputerze. Najpierw skonfiguruj projekt bazy, potem zaloguj się tym samym kontem na każdym urządzeniu.</p>
+<p><span id="cloudStatus" class="pill">Nie skonfigurowano bazy</span></p>
+<form id="cloudConfigForm" onsubmit="saveCloudConfig(event)">
+<label>Adres projektu Supabase</label><input id="cloudUrl" type="url" placeholder="https://twoj-projekt.supabase.co" autocomplete="url" required>
+<label>Klucz publiczny (publishable key / dawniej anon key)</label><input id="cloudKey" type="text" placeholder="sb_publishable_..." autocomplete="off" required>
+<p class="note">Wpisz wyłącznie klucz publiczny. Nie wpisuj klucza secret/service_role ani hasła do konta Supabase.</p>
+<div class="actions"><button class="primary" type="submit">Zapisz ustawienia i połącz</button></div>
+</form>
+<div id="cloudAuthSection" class="hidden">
+<div id="cloudLoggedOut">
+<p class="note" id="cloudAuthMessage">Zaloguj się lub utwórz konto, którego będziesz używać na wszystkich swoich urządzeniach.</p>
+<label>Adres e-mail</label><input id="cloudEmail" type="email" autocomplete="username" placeholder="adres@email.pl">
+<label>Hasło do konta aplikacji</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Hasło do synchronizacji">
+<div class="actions">
+<button class="primary" type="button" onclick="cloudLogin()">Zaloguj</button>
+<button class="secondary" type="button" onclick="cloudSignUp()">Utwórz konto</button>
+</div>
+</div>
+<div id="cloudSignedIn" class="hidden">
+<p class="note">Zalogowano jako: <strong id="cloudUserEmail"></strong></p>
+<div class="actions">
+<button class="secondary" type="button" onclick="cloudPullNow()">Pobierz dane z chmury</button>
+<button class="secondary" type="button" onclick="cloudPushLocal()">Wyślij moje dane do chmury</button>
+<button class="secondary" type="button" onclick="cloudSignOut()">Wyloguj</button>
+</div>
+</div>
+<div id="cloudConflictBox" class="card hidden">
+<strong>Wykryto różne wersje danych</strong>
+<p class="note">Inne urządzenie zapisało nowsze dane. Aby uniknąć przypadkowego skasowania wpisów, synchronizacja została wstrzymana. Wybierz pobranie danych z chmury albo świadome zastąpienie ich kopią z tego urządzenia.</p>
+<div class="actions"><button class="secondary" type="button" onclick="cloudPullNow(true)">Pobierz nowsze dane</button><button class="danger" type="button" onclick="cloudPushLocal(true)">Zastąp chmurę moimi danymi</button></div>
+</div>
+</div>
+<p class="note" id="cloudHint">Dopóki nie połączysz bazy, aplikacja nadal zapisuje dane lokalnie tak jak dotychczas. Zachowaj kopię zapasową przed pierwszym przeniesieniem danych.</p>
+</div>
 <div class="grid">
 <div class="stat"><small>Wszystkie lochy</small><strong id="countSows">0</strong></div>
 <div class="stat"><small>Kojce</small><strong id="countPens">0</strong></div>
@@ -176,7 +212,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <div class="card" style="margin-top:16px"><h3>Urodzenia i ubytki</h3><div id="statsBirthsRemovals"></div></div>
 </section>
 </main>
-<footer>Moja Hodowla · Dane pozostają w tej przeglądarce</footer>
+<footer>Moja Hodowla · Dane lokalne i synchronizacja w chmurze</footer>
 <script>
 const KEY='mojaHodowla_v1';
 let db=load();
@@ -210,7 +246,7 @@ function normalizeDb(data){
   };
 }
 function load(){try{return normalizeDb(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalizeDb(null)}}
-function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+function save(){localStorage.setItem(KEY,JSON.stringify(db));render();cloudSchedulePush()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function dateAdd(d,n){let x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)}
@@ -574,7 +610,231 @@ async function stopQRImport(){
   if(qrScanner){try{if(qrScanner.isScanning)await qrScanner.stop();await qrScanner.clear()}catch(e){}qrScanner=null}
   document.getElementById('qrImportBox').classList.add('hidden');
 }
+
+// Supabase cloud sync. Local storage remains the immediate local copy.
+const CLOUD_CONFIG_KEY='mojaHodowla_cloud_config_v1';
+let cloudClient=null, cloudUser=null, cloudVersion=0, cloudLastSynced=null;
+let cloudConflict=false, cloudPushTimer=null, cloudPushBusy=false, cloudSdkLoading=null, cloudCanAutoSync=false;
+function cloudConfig(){try{return JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY)||'null')}catch(e){return null}}
+function cloudStatus(message){const el=document.getElementById('cloudStatus');if(el)el.textContent=message}
+function cloudHint(message){const el=document.getElementById('cloudHint');if(el)el.textContent=message}
+function updateCloudPanel(){
+  const auth=document.getElementById('cloudAuthSection');
+  const signed=document.getElementById('cloudSignedIn');
+  const conflict=document.getElementById('cloudConflictBox');
+  if(auth)auth.classList.toggle('hidden',!cloudClient);
+  if(signed)signed.classList.toggle('hidden',!cloudUser);
+  const loggedOut=document.getElementById('cloudLoggedOut');
+  if(loggedOut)loggedOut.classList.toggle('hidden',!!cloudUser);
+  if(conflict)conflict.classList.toggle('hidden',!cloudConflict);
+  const email=document.getElementById('cloudUserEmail');
+  if(email)email.textContent=cloudUser?.email||'';
+  const url=document.getElementById('cloudUrl');
+  const key=document.getElementById('cloudKey');
+  const cfg=cloudConfig();
+  if(cfg&&url&&!url.value)url.value=cfg.url||'';
+  if(cfg&&key&&!key.value)key.value=cfg.key||'';
+}
+function setCloudConflict(message){
+  cloudConflict=true;
+  cloudStatus('Konflikt synchronizacji');
+  cloudHint(message||'Synchronizacja wstrzymana. Wybierz pobranie danych lub świadome zastąpienie danych w chmurze.');
+  updateCloudPanel();
+}
+async function loadSupabaseSdk(){
+  if(window.supabase&&typeof window.supabase.createClient==='function')return;
+  if(cloudSdkLoading)return cloudSdkLoading;
+  cloudSdkLoading=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    script.onload=()=>window.supabase&&typeof window.supabase.createClient==='function'?resolve():reject(new Error('Biblioteka Supabase nie udostępniła klienta.'));
+    script.onerror=()=>reject(new Error('Nie udało się pobrać biblioteki Supabase. Sprawdź internet.'));
+    document.head.appendChild(script);
+  });
+  try{return await cloudSdkLoading}catch(e){cloudSdkLoading=null;throw e}
+}
+function dbHasData(data){
+  if(!data||typeof data!=='object')return false;
+  return ['sows','pens','breeds','litters','fatteningPens','fattenings','sales'].some(k=>Array.isArray(data[k])&&data[k].length>0);
+}
+function cloudApplyPayload(payload,version){
+  db=normalizeDb(payload);
+  localStorage.setItem(KEY,JSON.stringify(db));
+  cloudVersion=Number(version)||1;
+  cloudLastSynced=JSON.stringify(db);
+  cloudConflict=false;cloudCanAutoSync=true;
+  render();updateCloudPanel();
+  cloudStatus('Połączono · dane zsynchronizowane');
+  cloudHint('Dane są zapisane lokalnie i w bazie online. Zaloguj się na to samo konto na pozostałych urządzeniach.');
+}
+async function cloudFetchRow(){
+  if(!cloudClient||!cloudUser)throw new Error('Najpierw zaloguj się do synchronizacji.');
+  const {data,error}=await cloudClient.from('farm_data').select('payload,version,updated_at').eq('user_id',cloudUser.id).maybeSingle();
+  if(error)throw error;
+  return data;
+}
+async function cloudInsertCurrent(){
+  const snapshot=JSON.parse(JSON.stringify(db));
+  const {data,error}=await cloudClient.from('farm_data').insert({user_id:cloudUser.id,payload:snapshot,version:1}).select('version').single();
+  if(error){
+    if(error.code==='23505'){setCloudConflict('W międzyczasie inny telefon utworzył dane w chmurze. Pobierz dane z chmury przed dalszą pracą.');return false}
+    throw error;
+  }
+  cloudVersion=Number(data.version)||1;cloudLastSynced=JSON.stringify(snapshot);cloudConflict=false;cloudCanAutoSync=true;
+  cloudStatus('Połączono · pierwsza kopia wysłana');cloudHint('Pierwsza kopia danych została zapisana w chmurze. Na pozostałych urządzeniach zaloguj się tym samym kontem.');
+  updateCloudPanel();return true;
+}
+async function cloudConnectUser(user){
+  if(!user)return;
+  cloudUser=user;cloudCanAutoSync=false;cloudStatus('Ładowanie danych z chmury…');updateCloudPanel();
+  try{
+    const remote=await cloudFetchRow();
+    if(!remote){
+      cloudVersion=0;cloudLastSynced=null;cloudConflict=false;cloudCanAutoSync=false;
+      if(dbHasData(db)){
+        cloudHint('Nie znaleziono jeszcze kopii w chmurze. Na tym urządzeniu są już zapisane dane. Naciśnij „Wyślij moje dane do chmury”, aby utworzyć pierwszą wspólną kopię.');
+        cloudStatus('Zalogowano · brak kopii w chmurze');
+      }else{
+        await cloudInsertCurrent();
+      }
+    }else{
+      cloudVersion=Number(remote.version)||1;
+      if(dbHasData(db)){
+        setCloudConflict('Znaleziono dane w chmurze oraz lokalne wpisy na tym urządzeniu. Najpierw pobierz dane z chmury albo świadomie wyślij lokalne, zastępując chmurę. Dla bezpieczeństwa wykonaj wcześniej eksport lokalnej kopii.');
+      }else{
+        cloudApplyPayload(remote.payload,remote.version);
+      }
+    }
+  }catch(e){cloudStatus('Błąd połączenia');cloudHint('Nie udało się odczytać danych: '+(e.message||'błąd połączenia')+'. Sprawdź URL, klucz i konfigurację tabeli.');}
+  updateCloudPanel();
+}
+async function saveCloudConfig(e){
+  e.preventDefault();
+  const url=document.getElementById('cloudUrl').value.trim().replace(/\/$/,'');
+  const key=document.getElementById('cloudKey').value.trim();
+  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)){alert('Wpisz prawidłowy adres projektu, np. https://xxxxx.supabase.co');return}
+  if(!key||/secret|service_role/i.test(key)){alert('Wpisz wyłącznie klucz publiczny publishable/anon. Klucz secret/service_role nie może znaleźć się w aplikacji.');return}
+  localStorage.setItem(CLOUD_CONFIG_KEY,JSON.stringify({url,key}));
+  cloudStatus('Łączenie z Supabase…');cloudHint('Sprawdzam połączenie z bazą.');
+  try{
+    await loadSupabaseSdk();
+    cloudClient=window.supabase.createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}});
+    const {data,error}=await cloudClient.auth.getSession();
+    if(error)throw error;
+    if(data.session)await cloudConnectUser(data.session.user);
+    else{cloudStatus('Baza połączona · zaloguj się');cloudHint('Baza jest skonfigurowana. Zaloguj się albo utwórz konto używane na wszystkich urządzeniach.');}
+    updateCloudPanel();
+  }catch(err){cloudStatus('Nie udało się połączyć');cloudHint(err.message||'Sprawdź adres, klucz publiczny i połączenie internetowe.');}
+}
+async function cloudLogin(){
+  if(!cloudClient){alert('Najpierw zapisz ustawienia Supabase.');return}
+  const email=document.getElementById('cloudEmail').value.trim();
+  const password=document.getElementById('cloudPassword').value;
+  if(!email||!password){alert('Wpisz e-mail i hasło.');return}
+  cloudStatus('Logowanie…');
+  const {data,error}=await cloudClient.auth.signInWithPassword({email,password});
+  if(error){cloudStatus('Błąd logowania');cloudHint(error.message);return}
+  await cloudConnectUser(data.user);
+}
+async function cloudSignUp(){
+  if(!cloudClient){alert('Najpierw zapisz ustawienia Supabase.');return}
+  const email=document.getElementById('cloudEmail').value.trim();
+  const password=document.getElementById('cloudPassword').value;
+  if(!email||password.length<8){alert('Wpisz e-mail i hasło składające się z co najmniej 8 znaków.');return}
+  cloudStatus('Tworzenie konta…');
+  const {data,error}=await cloudClient.auth.signUp({email,password});
+  if(error){cloudStatus('Nie udało się utworzyć konta');cloudHint(error.message);return}
+  if(data.session&&data.user){await cloudConnectUser(data.user)}
+  else{cloudStatus('Sprawdź pocztę e-mail');cloudHint('Konto utworzone. Otwórz wiadomość od Supabase, potwierdź adres e-mail, a potem wróć tutaj i zaloguj się.');}
+}
+async function cloudSignOut(){
+  if(!cloudClient)return;
+  await cloudClient.auth.signOut();
+  cloudUser=null;cloudVersion=0;cloudLastSynced=null;cloudConflict=false;cloudCanAutoSync=false;
+  cloudStatus('Wylogowano · zapis lokalny działa nadal');cloudHint('Po wylogowaniu wpisy są nadal zapisywane lokalnie na tym urządzeniu.');updateCloudPanel();
+}
+function cloudSchedulePush(){
+  if(!cloudUser||!cloudClient||cloudConflict||!cloudCanAutoSync)return;
+  clearTimeout(cloudPushTimer);
+  cloudPushTimer=setTimeout(()=>cloudPushCurrent(false),700);
+}
+async function cloudPushCurrent(force){
+  if(!cloudClient||!cloudUser)return false;
+  if(cloudPushBusy){cloudSchedulePush();return false}
+  if(cloudConflict&&!force)return false;
+  cloudPushBusy=true;
+  const snapshot=JSON.parse(JSON.stringify(db));
+  try{
+    let expectedVersion=cloudVersion;
+    if(cloudVersion===0 && !force){
+      const ok=await cloudInsertCurrent();
+      return ok;
+    }
+    if(force){
+      const latest=await cloudFetchRow();
+      if(latest)expectedVersion=Number(latest.version)||cloudVersion;
+      else expectedVersion=0;
+    }
+    let result;
+    if(expectedVersion===0){
+      result=await cloudClient.from('farm_data').insert({user_id:cloudUser.id,payload:snapshot,version:1}).select('version').maybeSingle();
+    }else{
+      result=await cloudClient.from('farm_data').update({payload:snapshot,version:expectedVersion+1,updated_at:new Date().toISOString()}).eq('user_id',cloudUser.id).eq('version',expectedVersion).select('version').maybeSingle();
+    }
+    if(result.error)throw result.error;
+    if(!result.data){setCloudConflict('Ktoś zmienił dane w chmurze przed zakończeniem zapisu. Pobierz aktualną kopię lub świadomie zastąp ją lokalnymi danymi.');return false}
+    cloudVersion=Number(result.data.version)||expectedVersion+1;
+    cloudLastSynced=JSON.stringify(snapshot);cloudConflict=false;
+    cloudStatus('Połączono · synchronizacja aktualna');cloudHint('Ostatni zapis został wysłany do bazy online.');updateCloudPanel();
+    if(JSON.stringify(db)!==cloudLastSynced)cloudSchedulePush();
+    return true;
+  }catch(e){cloudStatus('Błąd synchronizacji');cloudHint('Dane pozostają zapisane lokalnie, ale nie udało się wysłać ich do chmury: '+(e.message||'błąd')+'.');return false}
+  finally{cloudPushBusy=false}
+}
+async function cloudPushLocal(force){
+  if(!cloudUser){alert('Najpierw zaloguj się.');return}
+  if(force||cloudConflict){if(!confirm('To zastąpi całą kopię w chmurze danymi z tego urządzenia. Inne urządzenia pobiorą tę wersję. Czy na pewno?'))return}
+  else if(cloudVersion===0&&!confirm('Wysłać obecne dane z tego urządzenia jako pierwszą kopię w chmurze?'))return;
+  const shouldOverwrite=!!force||cloudConflict;
+  cloudConflict=false;
+  const ok=await cloudPushCurrent(shouldOverwrite);
+  if(ok)alert('Dane zostały wysłane do chmury.');
+}
+async function cloudPullNow(force){
+  if(!cloudUser){alert('Najpierw zaloguj się.');return}
+  if(!force&&!confirm('Pobranie zastąpi lokalne dane tej przeglądarki danymi z chmury. Przed kontynuacją wykonaj eksport, jeśli chcesz zachować lokalną kopię. Kontynuować?'))return;
+  try{
+    cloudStatus('Pobieranie danych…');
+    const row=await cloudFetchRow();
+    if(!row){cloudStatus('Brak kopii w chmurze');cloudHint('Nie znaleziono jeszcze danych do pobrania. Wyślij lokalną kopię z głównego urządzenia.');return}
+    cloudApplyPayload(row.payload,row.version);
+    alert('Pobrano najnowsze dane z chmury.');
+  }catch(e){cloudStatus('Błąd pobierania');cloudHint(e.message||'Nie udało się pobrać danych.');}
+}
+async function cloudCheckForUpdates(){
+  if(!cloudUser||!cloudClient||cloudPushBusy||cloudConflict)return;
+  try{
+    const row=await cloudFetchRow();
+    if(!row||Number(row.version)<=cloudVersion)return;
+    if(cloudLastSynced!==null&&JSON.stringify(db)===cloudLastSynced&&!cloudPushTimer){
+      cloudApplyPayload(row.payload,row.version);
+      cloudHint('Automatycznie pobrano zmiany zapisane na innym urządzeniu.');
+    }else{
+      cloudVersion=Number(row.version)||cloudVersion;
+      setCloudConflict('Inne urządzenie zapisało nowszą wersję. Twoje lokalne zmiany nie zostały wysłane. Pobierz kopię z chmury albo świadomie zastąp chmurę danymi z tego urządzenia.');
+    }
+  }catch(e){/* chwilowy brak sieci nie blokuje pracy lokalnej */}
+}
+function cloudStart(){
+  const cfg=cloudConfig();
+  if(cfg){document.getElementById('cloudUrl').value=cfg.url||'';document.getElementById('cloudKey').value=cfg.key||'';saveCloudConfig({preventDefault(){}})}
+  updateCloudPanel();
+  setInterval(cloudCheckForUpdates,30000);
+  window.addEventListener('focus',cloudCheckForUpdates);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudCheckForUpdates()});
+}
 render();
+cloudStart();
 </script>
 <script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));</script>
 </body></html>
