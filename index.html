@@ -102,7 +102,8 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <div class="stat"><small>Zapisane mioty</small><strong id="countLitters">0</strong></div>
 </div>
 <h2 style="margin-top:22px">Przypomnienia o powtórkach po kryciu</h2><p class="note">Kontrola przypada 21 dni po zapisanym kryciu. Przypomnienia są widoczne po otwarciu aplikacji.</p><div id="repeatReminders"></div>
-<h2 style="margin-top:22px">Zmiana paszy przed porodem</h2><p class="note">Przypomnienie pojawia się 30 dni przed przewidywanym porodem. Po zmianie paszy możesz oznaczyć je jako wykonane.</p><div id="feedReminders"></div>\n<h2 style="margin-top:22px">Nadchodzące terminy porodów</h2><div id="upcoming"></div>
+<h2 style="margin-top:22px">Zmiana paszy przed porodem</h2><p class="note">Przypomnienie pojawia się 30 dni przed przewidywanym porodem. Po zmianie paszy możesz oznaczyć je jako wykonane.</p><div id="feedReminders"></div>
+<h2 style="margin-top:22px">Nadchodzące terminy porodów</h2><div id="upcoming"></div>
 <div class="card"><h3>Bezpieczeństwo danych</h3><p class="note">Wpisy są przechowywane w pamięci tej przeglądarki na tym iPhonie. Regularnie eksportuj kopię zapasową, szczególnie przed zmianą telefonu lub czyszczeniem danych Safari.</p><div class="toolbar">
 <button class="primary" onclick="exportData()">Eksportuj kopię danych</button>
 <button class="secondary" onclick="document.getElementById('importFile').click()">Importuj plik</button>
@@ -267,7 +268,9 @@ function savePen(e){e.preventDefault();let name=penName.value.trim();if(db.pens.
 function deletePen(id){if(!confirm('Usunąć kojec?'))return;db.pens=db.pens.filter(p=>p.id!==id);db.sows.forEach(s=>{if(s.pen===id)s.pen='' });save()}
 function saveBreed(e){e.preventDefault();let d=breedDate.value;if(!breedSow.value)return;db.breeds.push({id:uid(),sow:breedSow.value,date:d,due:dateAdd(d,114),repeatDate:dateAdd(d,21),repeatChecked:false,boar:boarNumber.value.trim(),notes:breedNotes.value.trim()});e.target.reset();hideForm('breedForm');save()}
 function markRepeatChecked(id){let breed=db.breeds.find(b=>b.id===id);if(!breed)return;breed.repeatChecked=true;breed.repeatCheckedAt=todayStr();save()}
-function getRepeatDate(b){return b.repeatDate||dateAdd(b.date,21)}\nfunction getFeedChangeDate(b){return dateAdd(b.due||dateAdd(b.date,114),-30)}\nfunction markFeedChanged(id){const breed=db.breeds.find(b=>b.id===id);if(!breed)return;breed.feedChanged=true;breed.feedChangedAt=todayStr();save()}
+function getRepeatDate(b){return b.repeatDate||dateAdd(b.date,21)}
+function getFeedChangeDate(b){return dateAdd(b.due||dateAdd(b.date,114),-30)}
+function markFeedChanged(id){const breed=db.breeds.find(b=>b.id===id);if(!breed)return;breed.feedChanged=true;breed.feedChangedAt=todayStr();save()}
 
 let calendarYear=new Date().getFullYear();
 let calendarMonth=new Date().getMonth();
@@ -285,7 +288,8 @@ function calendarEvents(){
     });
     if(!hasLitter)events.push({date:due,type:'due',title:sowName(b.sow),detail:'Przewidywany poród po kryciu z '+fmt(b.date)});
   });
-  db.breeds.forEach(b=>{if(!b.feedChanged)events.push({date:getFeedChangeDate(b),type:'feed',title:sowName(b.sow),detail:'Zmień paszę na przeznaczoną dla lochy karmiącej przed przewidywanym porodem '+fmt(b.due||dateAdd(b.date,114))})});\n  db.litters.forEach(l=>events.push({date:l.date,type:'birth',title:sowName(l.sow)+' · miot '+(l.number||'—'),detail:'Żywo urodzone: '+(Number(l.alive)||0)+' · Martwo urodzone: '+(Number(l.dead)||0)+' · Odsadzone: '+(Number(l.weaned)||0)}));
+  db.breeds.forEach(b=>{if(!b.feedChanged)events.push({date:getFeedChangeDate(b),type:'feed',title:sowName(b.sow),detail:'Zmień paszę na przeznaczoną dla lochy karmiącej przed przewidywanym porodem '+fmt(b.due||dateAdd(b.date,114))})});
+  db.litters.forEach(l=>events.push({date:l.date,type:'birth',title:sowName(l.sow)+' · miot '+(l.number||'—'),detail:'Żywo urodzone: '+(Number(l.alive)||0)+' · Martwo urodzone: '+(Number(l.dead)||0)+' · Odsadzone: '+(Number(l.weaned)||0)}));
   return events.filter(e=>/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>a.date.localeCompare(b.date));
 }
 function changeCalendarMonth(delta){
@@ -404,7 +408,8 @@ function renderSales(){
     return `<div class="card"><h3>${fmt(s.date)} · ${Number(s.count)||0} szt.</h3><span class="pill">${money(saleValue(s))}</span><p class="muted">${priceDetail}${s.buyer?' · Odbiorca: '+esc(s.buyer):''}</p>${(batch||pen)?`<p class="note">Powiązany tucz: ${esc(pen?.name||batch?.pen||'partia tuczu')}</p>`:''}${s.notes?`<p>${esc(s.notes)}</p>`:''}<div class="actions"><button class="danger" onclick="deleteSale('${s.id}')">Usuń wpis</button></div></div>`;
   }).join(''):'<div class="empty">Nie zapisano jeszcze żadnej sprzedaży.</div>';
 }
-function saveLitter(e){e.preventDefault();const id=document.getElementById('litterId').value;const litter={id:id||uid(),sow:litterSow.value,date:litterDate.value,number:litterNumber.value.trim(),alive:+bornAlive.value||0,dead:+bornDead.value||0,weaned:+weaned.value||0,notes:litterNotes.value.trim()};if(id)db.litters=db.litters.map(x=>x.id===id?litter:x);else db.litters.push(litter);e.target.reset();document.getElementById('litterId').value='';document.getElementById('litterFormTitle').textContent='Poród / miot';hideForm('litterForm');save()}\nfunction editLitter(id){const l=db.litters.find(x=>x.id===id);if(!l)return;fillSowSelects();showForm('litterForm');document.getElementById('litterId').value=l.id;litterSow.value=l.sow;litterDate.value=l.date;litterNumber.value=l.number||'';bornAlive.value=Number(l.alive)||0;bornDead.value=Number(l.dead)||0;weaned.value=Number(l.weaned)||0;litterNotes.value=l.notes||'';document.getElementById('litterFormTitle').textContent='Edytuj miot';document.querySelector('#litterForm button[type="submit"]').textContent='Zapisz zmiany'}
+function saveLitter(e){e.preventDefault();const id=document.getElementById('litterId').value;const litter={id:id||uid(),sow:litterSow.value,date:litterDate.value,number:litterNumber.value.trim(),alive:+bornAlive.value||0,dead:+bornDead.value||0,weaned:+weaned.value||0,notes:litterNotes.value.trim()};if(id)db.litters=db.litters.map(x=>x.id===id?litter:x);else db.litters.push(litter);e.target.reset();document.getElementById('litterId').value='';document.getElementById('litterFormTitle').textContent='Poród / miot';hideForm('litterForm');save()}
+function editLitter(id){const l=db.litters.find(x=>x.id===id);if(!l)return;fillSowSelects();showForm('litterForm');document.getElementById('litterId').value=l.id;litterSow.value=l.sow;litterDate.value=l.date;litterNumber.value=l.number||'';bornAlive.value=Number(l.alive)||0;bornDead.value=Number(l.dead)||0;weaned.value=Number(l.weaned)||0;litterNotes.value=l.notes||'';document.getElementById('litterFormTitle').textContent='Edytuj miot';document.querySelector('#litterForm button[type="submit"]').textContent='Zapisz zmiany'}
 function fillFatteningPenOptions(){
   const el=document.getElementById('fatteningPenSelect');
   const selected=el.value;
@@ -482,7 +487,9 @@ function renderHome(){
   let today=todayStr();
   let reminders=db.breeds.filter(b=>!b.repeatChecked).sort((a,b)=>getRepeatDate(a).localeCompare(getRepeatDate(b)));
   document.getElementById('repeatReminders').innerHTML=reminders.length?reminders.map(b=>{let due=getRepeatDate(b),overdue=due<today;return `<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Krycie: ${fmt(b.date)}</p><span class="pill">${overdue?'Po terminie':'Termin kontroli'}: ${fmt(due)}</span><div class="actions"><button class="secondary" onclick="markRepeatChecked('${b.id}')">Oznacz jako sprawdzone</button></div></div>`}).join(''):'<div class="empty">Brak oczekujących przypomnień o powtórkach.</div>';
-  const feedReminders=db.breeds.filter(b=>!b.feedChanged).sort((a,b)=>getFeedChangeDate(a).localeCompare(getFeedChangeDate(b)));\n  document.getElementById('feedReminders').innerHTML=feedReminders.length?feedReminders.map(b=>{const date=getFeedChangeDate(b),overdue=date<today;return `<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Przewidywany poród: ${fmt(b.due||dateAdd(b.date,114))}</p><span class="pill">${overdue?'Po terminie':'Termin zmiany paszy'}: ${fmt(date)}</span><p class="note">Przypomnienie: przygotuj zmianę na paszę dla lochy karmiącej.</p><div class="actions"><button class="secondary" onclick="markFeedChanged('${b.id}')">Oznacz jako wykonane</button></div></div>`}).join(''):'<div class="empty">Brak oczekujących przypomnień o zmianie paszy.</div>';\n  let upcoming=db.breeds.filter(b=>b.due>=today).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8);
+  const feedReminders=db.breeds.filter(b=>!b.feedChanged).sort((a,b)=>getFeedChangeDate(a).localeCompare(getFeedChangeDate(b)));
+  document.getElementById('feedReminders').innerHTML=feedReminders.length?feedReminders.map(b=>{const date=getFeedChangeDate(b),overdue=date<today;return `<div class="card"><h3>${esc(sowName(b.sow))}</h3><p class="muted">Przewidywany poród: ${fmt(b.due||dateAdd(b.date,114))}</p><span class="pill">${overdue?'Po terminie':'Termin zmiany paszy'}: ${fmt(date)}</span><p class="note">Przypomnienie: przygotuj zmianę na paszę dla lochy karmiącej.</p><div class="actions"><button class="secondary" onclick="markFeedChanged('${b.id}')">Oznacz jako wykonane</button></div></div>`}).join(''):'<div class="empty">Brak oczekujących przypomnień o zmianie paszy.</div>';
+  let upcoming=db.breeds.filter(b=>b.due>=today).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8);
   document.getElementById('upcoming').innerHTML=upcoming.length?upcoming.map(b=>`<div class="card"><strong>${esc(sowName(b.sow))}</strong><p class="muted">Przewidywany poród: ${fmt(b.due)}</p></div>`).join(''):'<div class="empty">Brak zapisanych przyszłych terminów. Dodaj krycie, aby obliczyć termin porodu.</div>';
 }
 function renderFattening(){
